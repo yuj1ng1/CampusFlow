@@ -41,8 +41,30 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?请配置 JWT_SECRET_KEY}
       JWT_ACCESS_TOKEN_MINUTES: ${JWT_ACCESS_TOKEN_MINUTES:-60}
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:5173","http://127.0.0.1:5173"]}'
+      LLM_PROVIDER: ${LLM_PROVIDER:-cloud}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://api.siliconflow.cn/v1}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
+      RERANK_BASE_URL: ${RERANK_BASE_URL:-}
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      RERANK_MODEL: ${RERANK_MODEL:-BAAI/bge-reranker-v2-m3}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+      OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen2.5:7b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
+      OLLAMA_RERANK_BASE_URL: ${OLLAMA_RERANK_BASE_URL:-}
+      OLLAMA_RERANK_MODEL: ${OLLAMA_RERANK_MODEL:-BAAI/bge-reranker-v2-m3}
+      KB_UPLOAD_DIR: /srv/campusflow/data/uploads
+      KB_MAX_UPLOAD_BYTES: ${KB_MAX_UPLOAD_BYTES:-20971520}
+      KB_QDRANT_COLLECTION: ${KB_QDRANT_COLLECTION:-campusflow_kb_chunks}
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
+    volumes:
+      - kb_uploads:/srv/campusflow/data/uploads
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       mysql:
         condition: service_healthy
@@ -62,3 +84,4 @@ services:
 volumes:
   mysql_data:
   qdrant_storage:
+  kb_uploads:

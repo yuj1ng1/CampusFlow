@@ -107,7 +107,9 @@ def test_weak_jwt_key_is_rejected() -> None:
 
 def test_openapi_declares_auth_contract(test_settings: Settings) -> None:
     paths = create_app(test_settings).openapi()["paths"]
-    assert set(paths) == {"/api/v1/auth/login", "/api/v1/auth/me", "/health"}
+    auth_paths = {path for path in paths if path.startswith("/api/v1/auth/")}
+    assert auth_paths == {"/api/v1/auth/login", "/api/v1/auth/me"}
+    assert "/health" in paths
     specs = (
         (paths["/api/v1/auth/login"]["post"], ("401", "422", "503")),
         (paths["/api/v1/auth/me"]["get"], ("401", "503")),

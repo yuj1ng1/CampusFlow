@@ -1,5 +1,6 @@
 """读取 CampusFlow 的运行配置并隐藏敏感配置的具体值。"""
 
+from pathlib import Path
 from typing import Literal
 
 from fastapi import Request
@@ -33,7 +34,39 @@ class Settings(BaseSettings):
     embedding_base_url: AnyHttpUrl = AnyHttpUrl("https://api.siliconflow.cn/v1")
     embedding_api_key: SecretStr | None = None
     embedding_model: str = "BAAI/bge-m3"
+    rerank_base_url: AnyHttpUrl | None = None
+    rerank_api_key: SecretStr | None = None
     rerank_model: str = "BAAI/bge-reranker-v2-m3"
+
+    ollama_base_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:11434/v1")
+    ollama_llm_model: str = "qwen2.5:7b"
+    ollama_embedding_model: str = "bge-m3"
+    ollama_rerank_base_url: AnyHttpUrl | None = None
+    ollama_rerank_model: str = "BAAI/bge-reranker-v2-m3"
+
+    kb_upload_dir: Path = Path("data/uploads")
+    kb_max_upload_bytes: PositiveInt = 20 * 1024 * 1024
+    kb_qdrant_collection: str = "campusflow_kb_chunks"
+
+    @field_validator("rerank_base_url", "ollama_rerank_base_url", mode="before")
+    @classmethod
+    def empty_optional_url(cls, value: object) -> object:
+        """将 Compose 传入的空字符串还原为未配置的可选端点。"""
+        return None if value == "" else value
+
+    @field_validator(
+        "llm_base_url",
+        "embedding_base_url",
+        "rerank_base_url",
+        "ollama_base_url",
+        "ollama_rerank_base_url",
+    )
+    @classmethod
+    def validate_model_base_url(cls, value: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        """仅接受服务基址，避免凭据进入 HTTP 客户端的 URL 日志。"""
+        if value is not None and (value.username or value.password or value.query or value.fragment):
+            raise ValueError("模型服务地址不能携带用户名、密码、查询参数或片段")
+        return value
 
     @field_validator("mysql_dsn")
     @classmethod

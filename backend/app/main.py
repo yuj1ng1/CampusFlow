@@ -1,9 +1,9 @@
-"""FastAPI 应用工厂和 Stage 1 基础设施就绪检查。"""
+"""FastAPI 应用工厂、知识库生命周期和基础设施就绪检查。"""
 
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import httpx
 from fastapi import FastAPI, Request
@@ -16,9 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from starlette.exceptions import HTTPException
 
 from backend.app.api.v1.auth import router as auth_router
+from backend.app.api.v1.kb import router as kb_router
 from backend.app.core.config import Settings
 from backend.app.core.errors import BusinessError, ErrorResponse
 from backend.app.db.session import build_engine
+from backend.app.rag.services import open_rag_services
 
 logger = logging.getLogger(__name__)
 
@@ -48,18 +50,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         engine = build_engine(config.mysql_dsn.get_secret_value())
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
         try:
-            async with httpx.AsyncClient(
-                base_url=str(config.qdrant_url),
-                trust_env=False,
-            ) as qdrant:
+            async with (
+                httpx.AsyncClient(base_url=str(config.qdrant_url), trust_env=False) as qdrant,
+                open_rag_services(config, engine, sessions) as rag,
+            ):
                 application.state.mysql_engine = engine
-                application.state.session_factory = async_sessionmaker(
-                    engine,
-                    expire_on_commit=False,
-                )
+                application.state.session_factory = sessions
                 application.state.qdrant = qdrant
-                yield
+                application.state.rag = rag
+                worker = asyncio.create_task(rag.indexer.run_worker())
+                try:
+                    yield
+                finally:
+                    worker.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await worker
         finally:
             await engine.dispose()
 
@@ -68,10 +75,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.cors_origins,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(auth_router)
+    app.include_router(kb_router)
 
     @app.exception_handler(HTTPException)
     async def handle_http_error(_request: Request, exc: HTTPException) -> JSONResponse:

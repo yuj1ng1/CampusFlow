@@ -7,7 +7,9 @@ COPY backend/requirements.txt ./backend/requirements.txt
 RUN python -m pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/__init__.py ./backend/
 COPY backend/app/ ./backend/app/
-COPY scripts/__init__.py scripts/seed_mock_data.py ./scripts/
+COPY scripts/__init__.py scripts/seed_mock_data.py scripts/import_sample_docs.py ./scripts/
+COPY data/sample_docs/ ./data/sample_docs/
+RUN install -d -m 0750 -o 10001 -g 10001 /srv/campusflow/data/uploads
 
 USER 10001:10001
 EXPOSE 8000
