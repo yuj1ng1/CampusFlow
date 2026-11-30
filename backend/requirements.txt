@@ -1,0 +1,11 @@
+fastapi==0.165.0
+uvicorn==0.55.0
+pydantic==2.14.4
+pydantic-settings==2.16.3
+SQLAlchemy[asyncio]==2.0.58
+asyncmy==0.2.18
+# MySQL 的 caching_sha2_password 首次认证可能需要客户端执行 RSA 加密。
+cryptography==50.0.2
+bcrypt==5.0.0
+PyJWT==2.15.1
+httpx==0.29.0
