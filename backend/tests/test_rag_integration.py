@@ -18,13 +18,14 @@ import jieba
 import pytest
 from fastapi.testclient import TestClient
 from qdrant_client import AsyncQdrantClient, models
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 
 from backend.app.core.config import Settings
 from backend.app.core.errors import BusinessError
 from backend.app.core.llm_client import ModelClient, RerankHit
-from backend.app.db.models import KbChunk, KbDocument
+from backend.app.db.models import KbChunk, KbDocument, UserRole
 from backend.app.main import create_app
+from backend.app.rag import retriever as rag_retriever
 from backend.app.rag.indexer import DocumentIndexer
 from backend.app.rag.retriever import SearchHit
 from backend.app.rag.storage import UPLOAD_TYPES
@@ -178,6 +179,13 @@ def kb_compose(
             student=_login(client, "student_demo", cfg.demo_student_password.get_secret_value()),
             model_inputs=sent_passages,
         )
+        ready_documents = rag_retriever._ready_documents
+
+        def fixture_ready_documents(role: UserRole) -> ColumnElement[bool]:
+            # BM25 与临时向量集合使用同一批语料，排除演示库已有样本对排名的影响。
+            return ready_documents(role) & KbDocument.id.in_(kb.docs)
+
+        monkeypatch.setattr(rag_retriever, "_ready_documents", fixture_ready_documents)
         assert client.portal is not None
         try:
             yield kb
