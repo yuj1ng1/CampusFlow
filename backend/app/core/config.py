@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Request
-from pydantic import AnyHttpUrl, PositiveInt, SecretStr, field_validator
+from pydantic import AnyHttpUrl, Field, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     mysql_dsn: SecretStr
     qdrant_url: AnyHttpUrl = AnyHttpUrl("http://qdrant:6333")
     mcp_server_url: AnyHttpUrl = AnyHttpUrl("http://mcp_server:8001/mcp")
+    mcp_tool_timeout_seconds: float = Field(default=10.0, gt=0, allow_inf_nan=False)
     jwt_secret_key: SecretStr
     jwt_access_token_minutes: PositiveInt = 60
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]

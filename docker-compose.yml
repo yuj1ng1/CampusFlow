@@ -1,3 +1,20 @@
+x-tool-environment: &tool-environment
+  MYSQL_DSN: ${MYSQL_DSN:?请配置 MYSQL_DSN}
+  QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?请配置 JWT_SECRET_KEY}
+  LLM_PROVIDER: ${LLM_PROVIDER:-cloud}
+  EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://api.siliconflow.cn/v1}
+  EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
+  RERANK_BASE_URL: ${RERANK_BASE_URL:-}
+  RERANK_API_KEY: ${RERANK_API_KEY:-}
+  RERANK_MODEL: ${RERANK_MODEL:-BAAI/bge-reranker-v2-m3}
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+  OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
+  OLLAMA_RERANK_BASE_URL: ${OLLAMA_RERANK_BASE_URL:-}
+  OLLAMA_RERANK_MODEL: ${OLLAMA_RERANK_MODEL:-BAAI/bge-reranker-v2-m3}
+  KB_QDRANT_COLLECTION: ${KB_QDRANT_COLLECTION:-campusflow_kb_chunks}
+
 services:
   mysql:
     image: mysql:8.0
@@ -31,34 +48,43 @@ services:
     volumes:
       - qdrant_storage:/qdrant/storage
 
+  mcp_server:
+    build:
+      context: .
+      dockerfile: mcp_server/Dockerfile
+    environment: *tool-environment
+    ports:
+      - "127.0.0.1:${MCP_HOST_PORT:-8001}:8001"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      MYSQL_DSN: ${MYSQL_DSN:?请配置 MYSQL_DSN}
-      QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?请配置 JWT_SECRET_KEY}
+      <<: *tool-environment
+      MCP_SERVER_URL: ${MCP_SERVER_URL:-http://mcp_server:8001/mcp}
+      MCP_TOOL_TIMEOUT_SECONDS: ${MCP_TOOL_TIMEOUT_SECONDS:-10}
       JWT_ACCESS_TOKEN_MINUTES: ${JWT_ACCESS_TOKEN_MINUTES:-60}
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:5173","http://127.0.0.1:5173"]}'
-      LLM_PROVIDER: ${LLM_PROVIDER:-cloud}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
-      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://api.siliconflow.cn/v1}
-      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
-      RERANK_BASE_URL: ${RERANK_BASE_URL:-}
-      RERANK_API_KEY: ${RERANK_API_KEY:-}
-      RERANK_MODEL: ${RERANK_MODEL:-BAAI/bge-reranker-v2-m3}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
       OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen2.5:7b}
-      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
-      OLLAMA_RERANK_BASE_URL: ${OLLAMA_RERANK_BASE_URL:-}
-      OLLAMA_RERANK_MODEL: ${OLLAMA_RERANK_MODEL:-BAAI/bge-reranker-v2-m3}
       KB_UPLOAD_DIR: /srv/campusflow/data/uploads
       KB_MAX_UPLOAD_BYTES: ${KB_MAX_UPLOAD_BYTES:-20971520}
-      KB_QDRANT_COLLECTION: ${KB_QDRANT_COLLECTION:-campusflow_kb_chunks}
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
     volumes:
@@ -66,6 +92,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
+      mcp_server:
+        condition: service_healthy
       mysql:
         condition: service_healthy
       qdrant:

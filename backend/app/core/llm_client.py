@@ -5,7 +5,7 @@ import logging
 import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import httpx
 from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, AsyncOpenAI
@@ -43,7 +43,7 @@ class _RerankResponse(BaseModel):
 def _is_transient(exc: Exception) -> bool:
     if isinstance(exc, APIStatusError):
         return is_transient_status(exc.status_code)
-    return isinstance(exc, (APIConnectionError, TimeoutError))
+    return isinstance(exc, (APIConnectionError, httpx.TransportError, TimeoutError))
 
 
 def _usable_token(key: SecretStr | None) -> str | None:
@@ -124,6 +124,7 @@ class ModelClient:
         self,
         endpoint: _Endpoint,
         operation: Callable[[AsyncOpenAI], Awaitable[T]],
+        can_retry: Callable[[Exception], bool] = _is_transient,
     ) -> T:
         token = _require_token(endpoint)
         client = AsyncOpenAI(
@@ -136,19 +137,70 @@ class ModelClient:
 
         try:
             async with asyncio.timeout(endpoint.timeout):
-                return await retry_transient(lambda: operation(client), _is_transient)
-        except (APIError, TimeoutError, ValueError) as exc:
+                return await retry_transient(lambda: operation(client), can_retry)
+        except (APIError, httpx.HTTPError, TimeoutError, ValueError) as exc:
             # 厂商响应和 SDK 异常可能含请求凭据及原文，日志只记录操作和错误类别。
             logger.warning("%s 请求失败 (%s)", endpoint.name, type(exc).__name__)
             if isinstance(exc, (APITimeoutError, TimeoutError)):
                 raise BusinessError(504, "MODEL_TIMEOUT", f"{endpoint.name} 服务请求超时") from None
             raise BusinessError(502, "MODEL_UNAVAILABLE", f"{endpoint.name} 服务暂不可用") from None
 
-    async def chat(self, messages: list[ChatCompletionMessageParam]) -> ChatCompletion:
-        """预留统一非流式对话调用，后续阶段可复用模型配置和错误边界。"""
+    async def chat(
+        self,
+        messages: list[ChatCompletionMessageParam],
+        *,
+        tools: list[dict[str, Any]] | None = None,
+        response_format: dict[str, Any] | None = None,
+    ) -> ChatCompletion:
+        """用统一端点完成普通、工具或结构化对话，保留原始 usage。"""
+        options = {}
+        if tools:
+            options["tools"] = tools
+        if response_format:
+            options["response_format"] = response_format
         return await self._call(
             self._chat,
-            lambda client: client.chat.completions.create(model=self._chat.model, messages=messages),
+            lambda client: client.chat.completions.create(
+                model=self._chat.model,
+                messages=messages,
+                **options,
+            ),
+        )
+
+    async def stream_chat(
+        self,
+        messages: list[ChatCompletionMessageParam],
+        on_token: Callable[[str], None],
+    ) -> dict[str, int]:
+        """边接收边推送可见回答，返回服务端上报的 Token 数。"""
+        emitted = False
+
+        async def consume(client: AsyncOpenAI) -> dict[str, int]:
+            nonlocal emitted
+            usage = {"prompt_tokens": 0, "completion_tokens": 0}
+            stream = await client.chat.completions.create(
+                model=self._chat.model,
+                messages=messages,
+                stream=True,
+                stream_options={"include_usage": True},
+            )
+            async with stream:
+                async for chunk in stream:
+                    if chunk.usage:
+                        usage = {
+                            "prompt_tokens": chunk.usage.prompt_tokens,
+                            "completion_tokens": chunk.usage.completion_tokens,
+                        }
+                    if chunk.choices and (delta := chunk.choices[0].delta.content):
+                        emitted = True
+                        on_token(delta)
+            return usage
+
+        # 已向浏览器送出的字符无法撤销，中途断连时由上层给出明确结束状态。
+        return await self._call(
+            self._chat,
+            consume,
+            lambda exc: not emitted and _is_transient(exc),
         )
 
     def require_embedding_configuration(self) -> None:

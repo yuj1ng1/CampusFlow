@@ -15,8 +15,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from starlette.exceptions import HTTPException
 
+from backend.app.agent.services import AgentServices
 from backend.app.api.v1.auth import router as auth_router
+from backend.app.api.v1.chat import router as chat_router
 from backend.app.api.v1.kb import router as kb_router
+from backend.app.api.v1.observability import router as traces_router
+from backend.app.api.v1.tickets import router as tickets_router
 from backend.app.core.config import Settings
 from backend.app.core.errors import BusinessError, ErrorResponse
 from backend.app.db.session import build_engine
@@ -60,10 +64,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 application.state.session_factory = sessions
                 application.state.qdrant = qdrant
                 application.state.rag = rag
+                agent = AgentServices(config, engine, sessions, rag.model)
+                application.state.agent = agent
+                agent.start()
                 worker = asyncio.create_task(rag.indexer.run_worker())
                 try:
                     yield
                 finally:
+                    await agent.close()
                     worker.cancel()
                     with suppress(asyncio.CancelledError):
                         await worker
@@ -80,6 +88,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(auth_router)
     app.include_router(kb_router)
+    app.include_router(chat_router)
+    app.include_router(tickets_router)
+    app.include_router(traces_router)
 
     @app.exception_handler(HTTPException)
     async def handle_http_error(_request: Request, exc: HTTPException) -> JSONResponse:

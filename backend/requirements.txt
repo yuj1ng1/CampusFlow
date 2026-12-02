@@ -21,3 +21,7 @@ setuptools==82.0.1
 jieba==0.42.1
 beautifulsoup4==4.15.0
 python-multipart==0.0.34
+mcp==1.30.0
+langgraph==1.2.24
+langgraph-checkpoint==4.3.2
+sqlglot==30.35.0

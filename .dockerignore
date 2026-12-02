@@ -5,6 +5,8 @@
 !backend/requirements.txt
 !backend/app/
 !backend/app/**
+!mcp_server/
+!mcp_server/**
 !scripts/
 !scripts/__init__.py
 !scripts/seed_mock_data.py

@@ -1,19 +1,19 @@
 """编排文档状态及 MySQL、Qdrant、BM25 的一致性。"""
 
 import asyncio
-import hashlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import cast
 
 from qdrant_client.models import PointStruct
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
 from backend.app.core.errors import BusinessError
 from backend.app.core.llm_client import ModelClient
+from backend.app.db.locks import database_lock
 from backend.app.db.models import KbChunk, KbDocument
 from backend.app.rag.chunker import Chunk, chunk_document
 from backend.app.rag.parser import DocumentParseError, SourceType, parse_document
@@ -35,26 +35,14 @@ async def index_lock(
     timeout: int = 0,
 ) -> AsyncIterator[AsyncConnection]:
     """用 MySQL 会话锁跨进程串行化同一文档或样本导入任务。"""
-    identity = f"{engine.url.database}:{resource}"
-    key = f"campusflow.kb.{hashlib.sha256(identity.encode()).hexdigest()[:48]}"
-    async with engine.connect() as connection:
-        acquired = await connection.scalar(select(func.get_lock(key, timeout)))
-        if acquired != 1:
-            raise BusinessError(409, "DOCUMENT_BUSY", "知识库当前操作正在执行，请稍后重试")
-        try:
-            await connection.commit()
-            yield connection
-        finally:
-            # 会话锁在提交后仍有效，归还连接池前必须显式释放。
-            try:
-                if not connection.invalidated:
-                    await connection.rollback()
-                    released = await connection.scalar(select(func.release_lock(key)))
-                    if released != 1:
-                        await connection.invalidate()
-            except BaseException:
-                await connection.invalidate()
-                raise
+    async with database_lock(
+        engine,
+        resource,
+        "kb",
+        BusinessError(409, "DOCUMENT_BUSY", "知识库当前操作正在执行，请稍后重试"),
+        timeout=timeout,
+    ) as connection:
+        yield connection
 
 
 def _source_name(document: KbDocument) -> str:
