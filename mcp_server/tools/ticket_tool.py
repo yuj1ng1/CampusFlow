@@ -29,6 +29,40 @@ async def submit_approval_ticket(
     sessions: async_sessionmaker[AsyncSession],
 ) -> dict[str, Any]:
     """锁定会话与工单，重放同一调用只返回原回执。"""
+    if grant.phase == "preview":
+        # 评测凭据只能请求预览，公开工具参数无该开关；此分支从不访问工单表。
+        async with sessions() as db:
+            owner = await db.get(SysUser, grant.user_id)
+            if owner is None or not grant.session_id.startswith("eval-"):
+                raise BusinessError(
+                    403,
+                    "TICKET_FORBIDDEN",
+                    "预审演练身份无效",
+                )
+            if owner.role == "student" and owner.student_no != args.student_no:
+                raise BusinessError(
+                    403,
+                    "STUDENT_SCOPE_DENIED",
+                    "学生仅可发起本人预审",
+                )
+            exists = await db.scalar(
+                select(BizStudent.id).where(BizStudent.student_no == args.student_no)
+            )
+            if exists is None:
+                raise BusinessError(
+                    422,
+                    "STUDENT_NOT_FOUND",
+                    "申请学号不存在",
+                )
+        return {
+            "ticket_id": 0,
+            "ticket_no": "EVAL-" + grant.turn_id,
+            "student_no": args.student_no,
+            "conclusion": args.conclusion,
+            "evidence": {"details": args.evidence_json, "citations": args.citations},
+            "status": "pending_hitl",
+        }
+
     async with sessions.begin() as db:
         session = await db.get(
             AgentSession,

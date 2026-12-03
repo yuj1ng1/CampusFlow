@@ -72,7 +72,7 @@ class CallGrant(StrictInput):
     session_id: str
     turn_id: str
     tool: str
-    phase: Literal["read", "propose", "resolve"] = "read"
+    phase: Literal["read", "propose", "resolve", "preview"] = "read"
     ticket_id: int | None = None
     reviewer_id: int | None = None
 

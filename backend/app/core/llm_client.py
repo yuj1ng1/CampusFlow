@@ -4,6 +4,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Awaitable, Callable
+from copy import copy
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
@@ -66,6 +67,7 @@ class ModelClient:
 
     def __init__(self, settings: Settings, http: httpx.AsyncClient) -> None:
         self._http = http
+        self._chat_options: dict[str, float] = {}
         if settings.llm_provider == "ollama":
             local_url = str(settings.ollama_base_url)
             local_token = SecretStr("ollama")
@@ -120,6 +122,12 @@ class ModelClient:
                 20,
             )
 
+    def for_evaluation(self) -> "ModelClient":
+        """共用端点和连接池，为三组问答及裁判单独固定采样温度。"""
+        model = copy(self)
+        model._chat_options = {"temperature": 0.0}
+        return model
+
     async def _call(
         self,
         endpoint: _Endpoint,
@@ -153,7 +161,7 @@ class ModelClient:
         response_format: dict[str, Any] | None = None,
     ) -> ChatCompletion:
         """用统一端点完成普通、工具或结构化对话，保留原始 usage。"""
-        options = {}
+        options: dict[str, Any] = dict(self._chat_options)
         if tools:
             options["tools"] = tools
         if response_format:
@@ -183,6 +191,7 @@ class ModelClient:
                 messages=messages,
                 stream=True,
                 stream_options={"include_usage": True},
+                **self._chat_options,
             )
             async with stream:
                 async for chunk in stream:
@@ -202,6 +211,10 @@ class ModelClient:
             consume,
             lambda exc: not emitted and _is_transient(exc),
         )
+
+    def require_chat_configuration(self) -> None:
+        """启动评测前核对聊天配置，避免为无法生成答案的批次构建向量索引。"""
+        _require_token(self._chat)
 
     def require_embedding_configuration(self) -> None:
         """初始化样本文档前校验配置存在，避免生成一批无凭据的失败记录。"""

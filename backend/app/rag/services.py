@@ -22,6 +22,7 @@ class RagServices:
     """共享同一套归档目录、索引缓存、模型和检索连接。"""
 
     storage: DocumentStorage
+    qdrant: AsyncQdrantClient
     model: ModelClient
     documents: KnowledgeBase
     indexer: DocumentIndexer
@@ -67,6 +68,7 @@ async def open_rag_services(
             )
             yield RagServices(
                 storage=storage,
+                qdrant=qdrant,
                 model=model,
                 documents=KnowledgeBase(sessions, storage, indexer),
                 indexer=indexer,

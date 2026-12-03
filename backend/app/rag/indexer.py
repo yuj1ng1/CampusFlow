@@ -45,7 +45,8 @@ async def index_lock(
         yield connection
 
 
-def _source_name(document: KbDocument) -> str:
+def archive_name(document: KbDocument) -> str:
+    """返回已归档原件的受控文件名，包括网页的本地文本快照。"""
     return f"web-{document.id}.txt" if document.source_type == "web_url" else document.source_uri
 
 
@@ -194,7 +195,7 @@ class DocumentIndexer:
                 try:
                     await self._vectors.remove_document(doc_id)
                     step = "解析和切分文档"
-                    path = self._storage.path(_source_name(document))
+                    path = self._storage.path(archive_name(document))
                     blocks = await asyncio.to_thread(
                         parse_document,
                         path,
@@ -270,7 +271,7 @@ class DocumentIndexer:
                 await session.commit()
                 await self._vectors.remove_document(doc_id)
                 try:
-                    path = self._storage.path(_source_name(document))
+                    path = self._storage.path(archive_name(document))
                     await asyncio.to_thread(path.unlink, missing_ok=True)
                 except OSError:
                     raise BusinessError(503, "SOURCE_DELETE_FAILED", _DELETE_PENDING) from None
