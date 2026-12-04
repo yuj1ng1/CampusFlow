@@ -47,6 +47,20 @@ services:
       - "127.0.0.1:${QDRANT_HOST_PORT:-6333}:6333"
     volumes:
       - qdrant_storage:/qdrant/storage
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/6333
+          printf 'GET /readyz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          read -r -t 3 protocol status reason <&3
+          [ "$$status" = 200 ]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 5s
 
   mcp_server:
     build:
@@ -61,7 +75,7 @@ services:
       mysql:
         condition: service_healthy
       qdrant:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/health', timeout=3).close()"]
       interval: 5s
@@ -97,7 +111,7 @@ services:
       mysql:
         condition: service_healthy
       qdrant:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -108,6 +122,21 @@ services:
       timeout: 5s
       retries: 12
       start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-3000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 5s
 
 volumes:
   mysql_data:

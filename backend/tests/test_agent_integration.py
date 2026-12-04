@@ -325,6 +325,12 @@ def test_real_sql_column_error_reaches_reflector_and_succeeds_on_retry(
         trace = client.get("/api/v1/traces/" + frames[0][1]["session_id"], headers=headers).json()
         errors = [step for step in trace["steps"] if step["status"] == "error"]
         assert len(errors) == 1 and errors[0]["error_detail"] and errors[0]["tool_name"] == SQL
+        unauthorized_review = client.get(
+            "/api/v1/traces/" + trace["session_id"],
+            headers=env3.headers["admin"],
+            params={"include_messages": True},
+        )
+        assert unauthorized_review.status_code == 403
 
 
 @pytest.mark.parametrize(("role", "action"), [("admin", "approve"), ("student", "reject")])
@@ -482,6 +488,22 @@ def test_restart_hitl_sse_owner_trace_and_once_only_decision(
         )
         trace = restarted.get("/api/v1/traces/" + sid, headers=headers["admin"]).json()
         assert trace["status"] == "completed"
+        assert "messages" not in trace
+        review_trace = restarted.get(
+            "/api/v1/traces/" + sid,
+            headers=headers["admin"],
+            params={"include_messages": True},
+        )
+        assert review_trace.status_code == 200
+        messages = review_trace.json()["messages"]
+        assert [message["role"] for message in messages] == ["user", "assistant"]
+        assert messages[-1]["content"] == completed["answer"]
+        student_trace = restarted.get(
+            "/api/v1/traces/" + sid,
+            headers=headers["student"],
+            params={"include_messages": True},
+        )
+        assert student_trace.status_code == (404 if role == "admin" else 200)
         assert [s["step_index"] for s in trace["steps"]] == list(range(1, len(trace["steps"]) + 1))
         assert trace["total_prompt_tokens"] == sum(s["prompt_tokens"] for s in trace["steps"]) > 0
         assert any(

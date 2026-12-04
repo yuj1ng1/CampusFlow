@@ -475,6 +475,8 @@ class AgentServices:
         self,
         user: SysUser,
         sid: str,
+        *,
+        include_messages: bool = False,
     ) -> dict:
         """按真实先后顺序返回逐轮步骤，普通用户仅可审阅本人会话。"""
         async with self.sessions() as db:
@@ -485,6 +487,17 @@ class AgentServices:
                     "SESSION_NOT_FOUND",
                     "会话不存在",
                 )
+            if include_messages and row.user_id != user.id:
+                # 全局 Trace 可供审计。其他用户的正文只在有实际工单关联时开放给管理员。
+                ticket_id = await db.scalar(
+                    select(BizApprovalTicket.id).where(BizApprovalTicket.session_id == row.id).limit(1)
+                )
+                if ticket_id is None:
+                    raise BusinessError(
+                        403,
+                        "SESSION_REVIEW_FORBIDDEN",
+                        "只能审阅关联工单的其他用户对话",
+                    )
             traces = await db.scalars(
                 select(AgentTrace).where(AgentTrace.session_id == sid).order_by(AgentTrace.id)
             )
@@ -502,10 +515,13 @@ class AgentServices:
                 "error_detail",
                 "created_at",
             )
-            return {
+            response = {
                 "session_id": sid,
                 "status": row.status,
                 "total_prompt_tokens": row.total_prompt_tokens,
                 "total_completion_tokens": row.total_completion_tokens,
                 "steps": [{k: getattr(t, k) for k in fields} for t in traces],
             }
+            if include_messages:
+                response["messages"] = read_record(row).get("history", [])
+            return response

@@ -110,11 +110,16 @@ async def metrics(runner: Runner) -> dict:
     return await weekly_metrics(runner.sessions)
 
 
-@router.get("/{session_id}", response_model=TraceResponse)
+@router.get("/{session_id}", response_model=TraceResponse, response_model_exclude_unset=True)
 async def traces(
     session_id: Annotated[str, Path(min_length=1, max_length=64)],
     user: User,
     agent: Agent,
+    include_messages: bool = False,
 ) -> dict:
-    """管理员可审阅全部会话，学生仅可审阅本人步骤。"""
-    return await agent.traces(user, session_id)
+    """步骤按既有权限返回，对话正文须为本人或管理员正在审阅的关联会话。"""
+    return await agent.traces(
+        user,
+        session_id,
+        include_messages=include_messages,
+    )

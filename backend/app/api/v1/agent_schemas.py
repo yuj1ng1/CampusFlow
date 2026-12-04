@@ -91,3 +91,4 @@ class TraceResponse(BaseModel):
     total_prompt_tokens: int
     total_completion_tokens: int
     steps: list[TraceStep]
+    messages: list[ChatMessage] | None = None
