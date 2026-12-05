@@ -3,6 +3,7 @@
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from uuid import uuid4
 
 from langgraph.checkpoint.memory import InMemorySaver
@@ -13,7 +14,7 @@ from backend.app.agent.checkpoint import thread_config
 from backend.app.agent.graph import Workflow
 from backend.app.agent.mcp_client import MCPClient
 from backend.app.agent.state import AgentState, new_turn
-from backend.app.agent.tracer import Span
+from backend.app.agent.tracer import Span, redact
 from backend.app.core.config import Settings
 from backend.app.core.errors import BusinessError
 from backend.app.core.mcp_contract import SEARCH, TICKET
@@ -24,11 +25,22 @@ from backend.app.eval.metrics import Observation, Passage
 from backend.app.rag.services import RagServices
 
 
+@dataclass
+class AgentObservation(Observation):
+    """保存分数之外的实际执行记录，用于定位融合、步数与上下文成本。"""
+
+    search_rounds: list[dict] = field(default_factory=list)
+    tool_steps: int = 0
+    outcome: str = ""
+    usage_by_node: dict[str, dict[str, int]] = field(default_factory=dict)
+
+
 class EvaluationTrace:
     """图照常计量各节点，评测 Trace 与 Checkpoint 只存在本题内存中。"""
 
     def __init__(self) -> None:
         self.usage_complete = True
+        self.usage_by_node: dict[str, dict[str, int]] = {}
 
     @asynccontextmanager
     async def step(
@@ -40,9 +52,18 @@ class EvaluationTrace:
         span = Span()
         yield span
         uses_model = name in {"planner", "context_compressor"} or (
-            name == "synthesizer" and state["outcome"] not in {"denied", "error", "limit"}
+            name == "synthesizer" and state["outcome"] not in {"denied", "error"}
         )
-        if uses_model and span.prompt_tokens + span.completion_tokens == 0:
+        if not uses_model:
+            return
+        usage = self.usage_by_node.setdefault(
+            name,
+            {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
+        )
+        usage["calls"] += 1
+        usage["prompt_tokens"] += span.prompt_tokens
+        usage["completion_tokens"] += span.completion_tokens
+        if span.prompt_tokens + span.completion_tokens == 0:
             self.usage_complete = False
 
 
@@ -52,7 +73,7 @@ class MeasuredMCP(MCPClient):
     def __init__(
         self,
         cfg: Settings,
-        observed: Observation,
+        observed: AgentObservation,
     ) -> None:
         super().__init__(cfg)
         self.observed = observed
@@ -85,7 +106,11 @@ class MeasuredMCP(MCPClient):
             raise
         self.observed.calls.append((name, "success"))
         if name == SEARCH:
-            self.observed.searches.append([Passage.from_hit(hit) for hit in data["items"]])
+            hits = [Passage.from_hit(hit) for hit in data["items"]]
+            self.observed.searches.append(hits)
+            self.observed.search_rounds.append(
+                {"query": redact(arguments["query"]), "chunk_ids": [hit.id for hit in hits]}
+            )
         return data
 
 
@@ -111,8 +136,8 @@ async def answer_case(
                 "EVAL_IDENTITY_MISSING",
                 "该题没有匹配的已绑定账号",
             )
-    result = Observation()
     if strategy == "hybrid_rerank_agent":
+        result = AgentObservation()
         sid, turn = "eval-" + uuid4().hex, uuid4().hex
         tracer = EvaluationTrace()
         graph = Workflow(
@@ -150,6 +175,9 @@ async def answer_case(
                     "本题工具服务暂不可用",
                 )
         result.tokens = sum(state["token_usage"].values()) if tracer.usage_complete else None
+        result.tool_steps = state["step_count"]
+        result.outcome = state["outcome"]
+        result.usage_by_node = tracer.usage_by_node
         result.evidence = state.get("academic_evidence", [])
         result.answer = state["answer"]
         if snap.interrupts:
@@ -167,6 +195,7 @@ async def answer_case(
             )
         return result
 
+    result = Observation()
     if strategy == "naive_vector":
         if baseline is None:
             raise ValueError("缺少 V0 批次索引")

@@ -7,16 +7,18 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import pytest
+from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from backend.app.agent.checkpoint import thread_config
 from backend.app.agent.citations import CitationStream
-from backend.app.agent.compressor import compress, needs_compression
+from backend.app.agent.compressor import compress, needs_compression, visible_text
 from backend.app.agent.graph import Workflow
+from backend.app.agent.planning import context
 from backend.app.agent.state import new_turn
 from backend.app.agent.tracer import Span
 from backend.app.core.errors import BusinessError
-from backend.app.core.mcp_contract import SEARCH, SQL
+from backend.app.core.mcp_contract import SEARCH, SQL, WEB
 from backend.app.db.models import SysUser
 
 STUDENT = SysUser(
@@ -173,15 +175,92 @@ def test_reference_gap_fetches_target_and_deduplicates_chunks() -> None:
     assert [k for k, _ in events].count("token") == 2
 
 
-def test_scholarship_planner_receives_source_order_and_verified_credit_total() -> None:
+def test_planner_receives_coverage_and_aggregate_guidance() -> None:
     model = ScriptedModel()
-    run_graph(model, FixtureTools([]), "补考通过后核验一等奖学金申报条件")
+    run_graph(model, FixtureTools([]), "核验本学年的申报条件")
 
     prompt = model.inputs[0][0]["content"]
-    assert prompt.index("首轮以奖学金主文") < prompt.index("再按附件名称或编号补查")
+    assert "必须按缺失主题补查" in prompt and "对应权重" in prompt
+    assert "COUNT(*)" in prompt and "is_failed = 1" in prompt
+    assert "表示该范围无挂科记录" in prompt
     assert "verified = 1" in prompt
     assert "COALESCE(SUM(recognized_credits), 0)" in prompt
     assert "预审单使用 SQL 返回的合计" in prompt
+
+
+def test_multihop_planner_keeps_query_order_and_each_exact_source_once() -> None:
+    raw_points = _chunk(
+        11,
+        "实践活动认定办法.pdf",
+        "评分标准。" * 50 + "原始分增加 7.25。",
+    )
+    weighting = _chunk(12, "综合素质考核规则.md", "实践活动计入总分，权重为 15.5%。")
+    model = ScriptedModel(
+        [
+            (SEARCH, {"query": "实践活动认定 原始分"}),
+            (SEARCH, {"query": "综合素质考核 实践活动权重"}),
+        ]
+    )
+    question = "校级实践活动原始分是多少，折算后总分增多少？"
+    tools = FixtureTools([{"items": [raw_points]}, {"items": [raw_points, weighting]}])
+    _, state = run_graph(
+        model,
+        tools,
+        question,
+    )
+
+    first_result = json.loads(model.inputs[1][-1]["content"])
+    combined_text = model.inputs[2][-1]["content"]
+    combined = json.loads(combined_text)
+    assert first_result["工具观察"][0]["chunk_ids"] == [11]
+    assert first_result["剩余工具步数"] == 7
+    assert [item["query"] for item in combined["工具观察"]] == [
+        "实践活动认定 原始分",
+        "综合素质考核 实践活动权重",
+    ]
+    assert [item["chunk_ids"] for item in combined["工具观察"]] == [[11], [11, 12]]
+    assert [row["chunk_id"] for row in combined["可用引用"]] == [11, 12]
+    assert combined_text.count("7.25") == combined_text.count("15.5%") == 1
+    assert "snippet" not in combined_text and "doc_id" not in combined_text
+    assert sum(question in item["content"] for item in model.inputs[2]) == 1
+    assert all("text" not in item for item in state["observations"])
+    assert not model.compressions
+
+
+@pytest.mark.parametrize("rows", [[], [[index, "12.75"] for index in range(6)]])
+def test_academic_observation_keeps_empty_or_full_exact_rows(rows: list) -> None:
+    sql = "SELECT is_failed, score FROM biz_scores WHERE student_no = '20230101'"
+    model = ScriptedModel([(SQL, {"sql": sql})])
+    _, state = run_graph(model, FixtureTools([{"columns": ["is_failed", "score"], "rows": rows}]))
+    expected = {"tool": SQL, "sql": sql, "columns": ["is_failed", "score"], "rows": rows}
+    assert json.loads(model.inputs[1][-1]["content"])["工具观察"] == [expected]
+    result = json.loads(model.stream_inputs[0][-1]["content"])
+    assert result["工具观察"] == [expected]
+    assert state["academic_evidence"][0]["sample"] == rows[:5]
+
+
+def test_synthesis_can_read_evidence_in_legacy_checkpoint() -> None:
+    question = "请回顾核验结论"
+    state = new_turn(
+        "legacy",
+        "turn",
+        STUDENT,
+        question,
+    )
+    state["messages"] = [HumanMessage(content=question, id="turn")]
+    source = _chunk(41, "公开规则.md", "最低分为 2.50。")
+    state["retrieved_chunks"] = [source]
+    state["observations"] = [
+        {"tool": "history", "text": "已有学籍记录。"},
+        {"tool": SEARCH, "text": json.dumps({"items": [source]}, ensure_ascii=False)},
+    ]
+    state["academic_evidence"] = [
+        {"sql": "SELECT gpa FROM biz_students", "columns": ["gpa"], "row_count": 1, "sample": [[3.25]]}
+    ]
+    payload = json.loads(context(state, synthesizing=True)[-1]["content"])
+    assert payload["工具观察"][-1] == {"tool": SEARCH}
+    assert payload["可用引用"][0]["content"] == "最低分为 2.50。"
+    assert payload["学业核验"][0]["sample"] == [[3.25]]
 
 
 @pytest.mark.parametrize(("count", "fixed"), [(1, True), (3, False)])
@@ -197,11 +276,13 @@ def test_sql_retry_budget(count: int, fixed: bool) -> None:
     if fixed:
         results.append({"columns": ["score"], "rows": [[88]]})
     tool = FixtureTools(results)
-    _, state = run_graph(ScriptedModel(args[: len(results)]), tool)
+    model = ScriptedModel(args[: len(results)])
+    _, state = run_graph(model, tool)
     assert len(tool.calls) == (2 if fixed else 3)
     assert state["sql_retries"] == (1 if fixed else 2)
     if not fixed:
         assert "纠错预算" in state["answer"]
+        assert len(model.stream_inputs) == 1
 
 
 def test_security_denial_cannot_trigger_sql_repair() -> None:
@@ -218,6 +299,7 @@ def test_security_denial_cannot_trigger_sql_repair() -> None:
     _, state = run_graph(model, tools)
     assert len(model.inputs) == len(tools.calls) == 1 and state["sql_retries"] == 0
     assert state["answer"] == "学生仅能查询本人"
+    assert not model.stream_inputs
 
 
 def test_duplicate_signature_ignores_identity_and_key_order() -> None:
@@ -230,37 +312,73 @@ def test_duplicate_signature_ignores_identity_and_key_order() -> None:
     tools = FixtureTools([{"items": []}])
     _, state = run_graph(model, tools)
     assert len(tools.calls) == 1 and "连续相同" in state["answer"]
+    assert "已根据依据复核" in state["answer"] and len(model.stream_inputs) == 1
 
 
 def test_maximum_eight_distinct_tool_calls() -> None:
-    model = ScriptedModel([(SEARCH, {"query": str(i)}) for i in range(12)])
-    tools = FixtureTools([{"items": []}] * 8)
-    _, state = run_graph(model, tools)
-    assert state["step_count"] == len(tools.calls) == 8 and "8 步" in state["answer"]
+    sql = (SQL, {"sql": "SELECT gpa FROM biz_students WHERE student_no = '20230101'"})
+    model = ScriptedModel([sql, *[(SEARCH, {"query": str(i)}) for i in range(12)]])
+    source = _chunk(41, "公开规则.md", "最低分为 2.50。")
+    tools = FixtureTools([{"columns": ["gpa"], "rows": [[3.25]]}, *[{"items": [source]}] * 7])
+    events, state = run_graph(model, tools)
+    assert state["step_count"] == len(tools.calls) == 8
+    assert state["answer"].startswith("已达本轮最大执行步数限制（8 步）")
+    assert "已根据依据复核[chunk_41]" in state["answer"]
+    assert any(name == "reflect" and "8 步" in data["reason"] for name, data in events)
+    payload = json.loads(model.stream_inputs[0][-1]["content"])
+    assert payload["工具观察"][0]["rows"] == [[3.25]]
+    assert payload["可用引用"][0]["content"] == "最低分为 2.50。"
+    assert "尚缺的证据和未完成事项" in model.stream_inputs[0][0]["content"]
 
 
-def test_compressor_retains_entire_latest_observation_and_limits_history() -> None:
-    latest = {"tool": SEARCH, "text": "本" * 2001}
-    older = [{"tool": SQL, "text": "旧" * 1600} for _ in range(4)]
+def test_compressor_keeps_original_values_and_avoids_reprocessing() -> None:
+    latest = {"tool": WEB, "text": "本" * 2001}
+    older = {"tool": WEB, "text": "旧" * 4100 + "\n学分 2.75 [chunk_42]"}
+    search = {"tool": SEARCH, "chunk_ids": [42]}
     model = ScriptedModel()
-    assert needs_compression([latest]) and needs_compression(older)
+    assert needs_compression([latest]) and needs_compression([older, latest, search])
     assert not needs_compression([{"text": "本" * 2000}])
     result = asyncio.run(
         compress(
-            [*older, latest],
+            [older, search, latest],
             model,
             Span(),
         )
     )
-    assert result[-1] == latest and len(result[0]["text"]) < 500
-    result = asyncio.run(
+    assert result[1:] == [search, latest]
+    assert result[0]["text"] == older["text"]
+    compact = visible_text(result[0], keep_original=False)
+    assert "学分 2.75 [chunk_42]" in compact and len(compact) < 500
+    updated = asyncio.run(
         compress(
-            [latest],
+            result,
             model,
             Span(),
         )
     )
-    assert result[0]["text"] == latest["text"] and result[0]["summary"]
+    assert visible_text(updated[-1], keep_original=True) == latest["text"]
+    assert not needs_compression(updated)
+
+
+def test_graph_summarizes_only_free_text_for_later_planner_steps() -> None:
+    source = {
+        "url": "https://example.org/notice",
+        "title": "通知",
+        "text": "正文" * 1050 + "\n12 月 5 日",
+    }
+    model = ScriptedModel([(WEB, {"url": source["url"]}), (SEARCH, {"query": "旧制度"})])
+    tools = FixtureTools([source, {"items": []}])
+    run_graph(
+        model,
+        tools,
+        "对照新通知和旧制度",
+    )
+    latest = json.loads(model.inputs[1][-1]["content"])["工具观察"][0]
+    older = json.loads(model.inputs[2][-1]["content"])["工具观察"][0]
+    final = json.loads(model.stream_inputs[0][-1]["content"])["工具观察"][0]
+    assert latest["text"] == final["text"] == source["text"]
+    assert "12 月 5 日" in older["text"] and len(older["text"]) < 500
+    assert len(model.compressions) == 1
 
 
 def test_streamed_citation_requires_an_actual_retrieved_id() -> None:

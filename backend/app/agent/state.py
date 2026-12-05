@@ -8,6 +8,8 @@ from langgraph.graph.message import add_messages
 
 from backend.app.db.models import SysUser, UserRole
 
+MAX_STEPS = 8
+
 
 class AgentState(TypedDict):
     """除跨轮对话消息外，各字段在新一轮开始时显式初始化。"""

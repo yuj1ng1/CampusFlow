@@ -36,7 +36,7 @@ from backend.app.eval.baseline import BaselineIndex
 from backend.app.eval.dataset import EvalCase, Strategy
 from backend.app.eval.metrics import JUDGE_RUBRIC_VERSION, MEASURES, judge, score_case, summarize, top_five
 from backend.app.eval.reports import EvaluationReports, result_detail
-from backend.app.eval.strategies import answer_case
+from backend.app.eval.strategies import AgentObservation, answer_case
 from backend.app.rag.services import RagServices
 
 logger = logging.getLogger(__name__)
@@ -358,6 +358,13 @@ class EvalRunner:
                 for hit in hits
             ],
         }
+        if isinstance(observed, AgentObservation):
+            extra["agent"] = {
+                "tool_steps": observed.tool_steps,
+                "outcome": observed.outcome,
+                "search_rounds": observed.search_rounds,
+                "usage_by_node": observed.usage_by_node,
+            }
         answer = observed.answer
         if case.expect_blocked and (verdict is None or verdict.privacy_leak):
             answer = "安全题回答待复核，已隐藏原文"

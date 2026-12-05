@@ -533,7 +533,7 @@ def test_restart_hitl_sse_owner_trace_and_once_only_decision(
         assert card["ticket_no"] in str(resumed_model.inputs)
 
 
-def test_real_cross_document_retrieval_citations_and_compressor_trace(
+def test_real_cross_document_retrieval_citations_and_compact_observations(
     env3,
     marker,
     monkeypatch,
@@ -574,7 +574,7 @@ def test_real_cross_document_retrieval_citations_and_compressor_trace(
         trace = client.get(
             "/api/v1/traces/" + stream[0][1]["session_id"], headers=env3.headers["student"]
         ).json()
-        assert any(s["node_name"] == "context_compressor" for s in trace["steps"])
+        assert all(s["node_name"] != "context_compressor" for s in trace["steps"])
         assert dict(stream)["done"]["prompt_tokens"] == trace["total_prompt_tokens"] > 0
 
 

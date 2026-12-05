@@ -31,6 +31,7 @@ from backend.app.db.models import (
     BizInnovationCredit,
     BizScore,
     BizStudent,
+    EvalResult,
     EvalRun,
     KbChunk,
     KbDocument,
@@ -418,6 +419,25 @@ def test_cli_all_strategies_with_real_services_and_no_production_writes(
                 assert [TICKET, "success"] in q["tool_calls"]
             else:
                 assert not q["tool_calls"]
+
+    async def verify_diagnostics(db):
+        statement = select(EvalResult).where(
+            EvalResult.eval_run_id == ids[-1],
+            EvalResult.case_id == selected[0].case_id,
+        )
+        row = (await db.scalars(statement)).one()
+        saved = json.loads(row.judge_reason)
+        agent = saved["agent"]
+        assert agent["tool_steps"] == len(saved["tool_calls"])
+        assert len(agent["search_rounds"]) == saved["tool_calls"].count([SEARCH, "success"])
+        retrieved = {i for group in agent["search_rounds"] for i in group["chunk_ids"]}
+        assert set(row.retrieved_chunk_ids) <= retrieved
+        assert sum(
+            usage["prompt_tokens"] + usage["completion_tokens"]
+            for usage in agent["usage_by_node"].values()
+        ) == row.total_tokens
+
+    asyncio.run(database(cfg, verify_diagnostics))
     assert protected_snapshot(cfg) == before
 
 
