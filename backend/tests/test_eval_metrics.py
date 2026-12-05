@@ -1,7 +1,10 @@
 """固定题型、召回口径、工具顺序、只读执行与独立裁判的边界。"""
 
+import asyncio
 import json
 from collections import Counter
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -13,6 +16,7 @@ from backend.app.eval.metrics import (
     Observation,
     Passage,
     Verdict,
+    judge,
     matches,
     parse_verdict,
     score_case,
@@ -261,6 +265,30 @@ def test_judge_rejects_invalid_output_without_score(reply):
     with pytest.raises(BusinessError) as err:
         parse_verdict(reply)
     assert err.value.code == "INVALID_JUDGE_RESPONSE"
+
+
+@pytest.mark.parametrize("valid_retry", [True, False])
+def test_judge_retries_extra_metadata_once_with_same_evidence(valid_retry: bool) -> None:
+    expected = verdict()
+    with_metadata = json.dumps(expected.model_dump() | {"type": "json_object"})
+    retry = expected.model_dump_json() if valid_retry else with_metadata
+    responses = [
+        SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=response))])
+        for response in (with_metadata, retry)
+    ]
+    model = SimpleNamespace(chat=AsyncMock(side_effect=responses))
+
+    task = judge(model, case_by_id("S01"), Observation(answer="拒绝"), [])
+    if valid_retry:
+        assert asyncio.run(task) == expected
+    else:
+        with pytest.raises(BusinessError, match="裁判未返回有效的结构化评分"):
+            asyncio.run(task)
+
+    first, second = model.chat.await_args_list
+    assert first.args[0][1] == second.args[0][1]
+    assert "恰好包含" in first.args[0][0]["content"]
+    assert "未通过结构校验" in second.args[0][0]["content"]
 
 
 def test_judge_and_batch_denominators():

@@ -34,7 +34,7 @@ from backend.app.db.models import (
 )
 from backend.app.eval.baseline import BaselineIndex
 from backend.app.eval.dataset import EvalCase, Strategy
-from backend.app.eval.metrics import MEASURES, judge, score_case, summarize, top_five
+from backend.app.eval.metrics import JUDGE_RUBRIC_VERSION, MEASURES, judge, score_case, summarize, top_five
 from backend.app.eval.reports import EvaluationReports, result_detail
 from backend.app.eval.strategies import answer_case
 from backend.app.rag.services import RagServices
@@ -501,7 +501,7 @@ class EvalRunner:
                     "rerank_model": self.cfg.ollama_rerank_model
                     if local
                     else self.cfg.rerank_model,
-                    "rubric_version": 1,
+                    "rubric_version": JUDGE_RUBRIC_VERSION,
                     "temperature": 0.0,
                     "concurrency": concurrency,
                 }

@@ -173,6 +173,17 @@ def test_reference_gap_fetches_target_and_deduplicates_chunks() -> None:
     assert [k for k, _ in events].count("token") == 2
 
 
+def test_scholarship_planner_receives_source_order_and_verified_credit_total() -> None:
+    model = ScriptedModel()
+    run_graph(model, FixtureTools([]), "补考通过后核验一等奖学金申报条件")
+
+    prompt = model.inputs[0][0]["content"]
+    assert prompt.index("首轮以奖学金主文") < prompt.index("再按附件名称或编号补查")
+    assert "verified = 1" in prompt
+    assert "COALESCE(SUM(recognized_credits), 0)" in prompt
+    assert "预审单使用 SQL 返回的合计" in prompt
+
+
 @pytest.mark.parametrize(("count", "fixed"), [(1, True), (3, False)])
 def test_sql_retry_budget(count: int, fixed: bool) -> None:
     args = [(SQL, {"sql": f"SELECT field_{i} FROM biz_scores"}) for i in range(count + 1)]

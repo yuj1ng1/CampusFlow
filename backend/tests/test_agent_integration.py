@@ -237,6 +237,15 @@ def test_mcp_schema_actual_auth_role_visibility_and_readonly_rows(env3):
             {"sql": select_no + "'20230102'"},
         )
         assert data["rows"] == [["20230102"]]
+        credits = await client.call(
+            admin,
+            SQL,
+            {
+                "sql": "SELECT COALESCE(SUM(recognized_credits), 0) AS verified_credits "
+                "FROM biz_innovation_credits WHERE student_no = '20230102' AND verified = 1"
+            },
+        )
+        assert credits == {"columns": ["verified_credits"], "rows": [[2.5]]}
         with pytest.raises(BusinessError) as blocked:
             await client.call(
                 student,

@@ -4,21 +4,32 @@ import socket
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.agent.services import AgentServices
 from backend.app.core.config import Settings
 from backend.app.core.security import get_current_user
 from backend.app.db.models import SysUser
+from backend.app.eval.runner import EvalRunner
 from backend.app.main import create_app
+from backend.app.rag.indexer import DocumentIndexer
 
 _KB = "/api/v1/kb"
 
 
 @pytest.fixture
-def policy_client(tmp_path: Path) -> Iterator[TestClient]:
+def policy_client(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[TestClient]:
+    # 本夹具的数据库地址不可达，启动恢复与索引后台任务由真实 Compose 集成测试覆盖。
+    monkeypatch.setattr(AgentServices, "start", lambda _agent: None)
+    monkeypatch.setattr(EvalRunner, "start", lambda _runner: None)
+    monkeypatch.setattr(DocumentIndexer, "run_worker", AsyncMock())
     config = Settings(
         _env_file=None,
         mysql_dsn="mysql+asyncmy://fixture@127.0.0.1:1/campusflow",
