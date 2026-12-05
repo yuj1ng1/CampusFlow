@@ -220,6 +220,22 @@ def test_mcp_schema_actual_auth_role_visibility_and_readonly_rows(env3):
             {"sql": select_no + "'20230101'", "user_role": "teacher_admin"},
         )
         assert data == {"columns": ["student_no"], "rows": [["20230101"]]}
+        student_no = student["user_student_no"]
+        grouped = await client.call(
+            student,
+            SQL,
+            {
+                "sql": "SELECT semester, course_type, COUNT(*) AS course_count, "
+                "COALESCE(SUM(CASE WHEN is_failed = 1 THEN 1 ELSE 0 END), 0) AS failed_count "
+                f"FROM biz_scores WHERE student_no = '{student_no}' GROUP BY semester, course_type"
+            },
+        )
+        assert grouped["columns"] == ["semester", "course_type", "course_count", "failed_count"]
+        assert all(
+            semester and course_type and 0 <= failed <= total
+            for semester, course_type, total, failed in grouped["rows"]
+        )
+        assert len({row[0] for row in grouped["rows"]}) > 1
         for args, state in [
             ({"sql": select_no + "'20230105'"}, student),
             ({"sql": "SELECT student_no FROM biz_students"}, student),
@@ -539,7 +555,10 @@ def test_real_cross_document_retrieval_citations_and_compact_observations(
     monkeypatch,
 ):
     model = ScriptedModel(
-        [(SEARCH, {"query": "大三必修课挂科补考通过能否评校级优秀学生奖学金", "top_k": 5})]
+        [
+            (SEARCH, {"query": "大三必修课挂科补考通过能否评校级优秀学生奖学金", "top_k": 5}),
+            (SEARCH, {"query": "本科生奖学金评定办法 共同条件 课程成绩 附件二", "top_k": 5}),
+        ]
     )
     with app_with_model(
         env3,
@@ -559,6 +578,10 @@ def test_real_cross_document_retrieval_citations_and_compact_observations(
             if name in {"tool_end", "reflect", "token"}
         ]
         assert all(set(data) == {"step", "tool", "args"} for data in starts)
+        assert any(
+            name == "reflect" and "候选援引：本科生奖学金评定办法" in data["reason"]
+            for name, data in stream
+        )
         ends = [data for name, data in stream if name == "tool_end"]
         assert all(
             set(data) == {"step", "tool", "latency_ms", "status", "summary"} for data in ends

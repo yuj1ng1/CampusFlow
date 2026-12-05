@@ -156,7 +156,7 @@ def _chunk(
     }
 
 
-def test_reference_gap_fetches_target_and_deduplicates_chunks() -> None:
+def test_reference_hint_supports_targeted_followup_and_deduplicates_chunks() -> None:
     main = _chunk(
         1,
         "主办法.pdf",
@@ -168,11 +168,34 @@ def test_reference_gap_fetches_target_and_deduplicates_chunks() -> None:
         "初修状态以档案记载为准。",
     )
     tools = FixtureTools([{"items": [main]}, {"items": [main, appendix]}])
-    events, state = run_graph(ScriptedModel([(SEARCH, {"query": "课程"})]), tools)
+    model = ScriptedModel(
+        [(SEARCH, {"query": "课程"}), (SEARCH, {"query": "课程附件 第二条"})]
+    )
+    events, state = run_graph(model, tools)
     assert [name for name, _ in tools.calls] == [SEARCH, SEARCH]
     assert tools.calls[1][1]["query"] == "课程附件 第二条"
+    feedback = json.loads(model.inputs[1][-1]["content"])["系统反馈"]
+    assert "候选援引：课程附件 第二条" in feedback
     assert [c["chunk_id"] for c in state["retrieved_chunks"]] == [1, 2]
     assert [k for k, _ in events].count("token") == 2
+
+
+def test_reference_hint_can_be_ignored_when_the_requested_condition_is_verified() -> None:
+    source = _chunk(
+        1,
+        "校内活动办法.pdf",
+        "活动报名需登记校内邮箱。场地设备保养另见《设备维护手册》。",
+    )
+    model = ScriptedModel([(SEARCH, {"query": "活动报名 材料"})])
+    tools = FixtureTools([{"items": [source]}])
+    _, state = run_graph(
+        model,
+        tools,
+        "报名校内活动需要登记什么？",
+    )
+    feedback = json.loads(model.inputs[1][-1]["content"])["系统反馈"]
+    assert "候选援引：设备维护手册" in feedback
+    assert len(tools.calls) == state["step_count"] == 1
 
 
 def test_planner_receives_coverage_and_aggregate_guidance() -> None:
@@ -182,6 +205,8 @@ def test_planner_receives_coverage_and_aggregate_guidance() -> None:
     prompt = model.inputs[0][0]["content"]
     assert "必须按缺失主题补查" in prompt and "对应权重" in prompt
     assert "COUNT(*)" in prompt and "is_failed = 1" in prompt
+    assert "按 semester 和 course_type 分组" in prompt and "外层 WHERE" in prompt
+    assert "区分资格预审和最终评审" in prompt
     assert "表示该范围无挂科记录" in prompt
     assert "verified = 1" in prompt
     assert "COALESCE(SUM(recognized_credits), 0)" in prompt
