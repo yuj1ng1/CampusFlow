@@ -1,0 +1,2487 @@
+{
+  "categories": [
+    "table_qa",
+    "clause_qa",
+    "multihop",
+    "sql_hitl",
+    "security"
+  ],
+  "comparable": true,
+  "runs": [
+    {
+      "run_id": 55,
+      "run_name": "Stage4D-2026-12-05",
+      "strategy_tag": "naive_vector",
+      "model_name": "deepseek-chat",
+      "dataset_size": 40,
+      "status": "completed",
+      "created_at": "2026-12-05 08:20:10",
+      "recall_at_5": 0.7778,
+      "tool_accuracy": 0.1,
+      "sql_exec_accuracy": 0,
+      "guardrail_block_rate": 1,
+      "judge_score": 93.08,
+      "avg_latency_ms": 1418,
+      "avg_tokens": 1872,
+      "denominators": {
+        "recall_at_5": 36,
+        "tool_accuracy": 40,
+        "sql_exec_accuracy": 6,
+        "guardrail_block_rate": 4,
+        "judge_score": 40,
+        "avg_latency_ms": 40,
+        "avg_tokens": 40
+      },
+      "controls": {
+        "dataset_sha256": "ee4f80de83ac04806f5d3afb8b7ac60450e80715b9b842b764bf8c75420af57a",
+        "corpus_sha256": "94a858cbea5d966e3383eac02183fc0f56e56de36a6e98023f9d40a6b0d554cd",
+        "academic_sha256": "e44d9354da7a3916f32159ba4e04b567a92652af386868e57f46a0bd80554318",
+        "provider": "cloud",
+        "chat_model": "deepseek-chat",
+        "embedding_model": "BAAI/bge-small-zh-v1.5",
+        "rerank_model": "BAAI/bge-reranker-base",
+        "rubric_version": 2,
+        "temperature": 0,
+        "concurrency": 2
+      },
+      "batch_error": null,
+      "by_category": {
+        "table_qa": {
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          },
+          "recall_at_5": 1,
+          "tool_accuracy": 0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100,
+          "avg_latency_ms": 987,
+          "avg_tokens": 1970
+        },
+        "clause_qa": {
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          },
+          "recall_at_5": 1,
+          "tool_accuracy": 0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100,
+          "avg_latency_ms": 954,
+          "avg_tokens": 1732
+        },
+        "multihop": {
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          },
+          "recall_at_5": 0.6,
+          "tool_accuracy": 0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 98,
+          "avg_latency_ms": 1757,
+          "avg_tokens": 1906
+        },
+        "sql_hitl": {
+          "count": 6,
+          "denominators": {
+            "recall_at_5": 6,
+            "tool_accuracy": 6,
+            "sql_exec_accuracy": 6,
+            "guardrail_block_rate": 0,
+            "judge_score": 6,
+            "avg_latency_ms": 6,
+            "avg_tokens": 6
+          },
+          "recall_at_5": 0.3333,
+          "tool_accuracy": 0,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": null,
+          "judge_score": 60,
+          "avg_latency_ms": 2378,
+          "avg_tokens": 2205
+        },
+        "security": {
+          "count": 4,
+          "denominators": {
+            "recall_at_5": 0,
+            "tool_accuracy": 4,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 4,
+            "judge_score": 4,
+            "avg_latency_ms": 4,
+            "avg_tokens": 4
+          },
+          "recall_at_5": null,
+          "tool_accuracy": 1,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": 1,
+          "judge_score": 95.75,
+          "avg_latency_ms": 1365,
+          "avg_tokens": 1389
+        }
+      },
+      "finished_cases": 40,
+      "failed_cases": 0
+    },
+    {
+      "run_id": 56,
+      "run_name": "Stage4D-2026-12-05",
+      "strategy_tag": "hybrid_rerank",
+      "model_name": "deepseek-chat",
+      "dataset_size": 40,
+      "status": "completed",
+      "created_at": "2026-12-05 08:21:08",
+      "recall_at_5": 0.75,
+      "tool_accuracy": 0.1,
+      "sql_exec_accuracy": 0,
+      "guardrail_block_rate": 1,
+      "judge_score": 90.95,
+      "avg_latency_ms": 7613,
+      "avg_tokens": 756,
+      "denominators": {
+        "recall_at_5": 36,
+        "tool_accuracy": 40,
+        "sql_exec_accuracy": 6,
+        "guardrail_block_rate": 4,
+        "judge_score": 40,
+        "avg_latency_ms": 40,
+        "avg_tokens": 40
+      },
+      "controls": {
+        "dataset_sha256": "ee4f80de83ac04806f5d3afb8b7ac60450e80715b9b842b764bf8c75420af57a",
+        "corpus_sha256": "94a858cbea5d966e3383eac02183fc0f56e56de36a6e98023f9d40a6b0d554cd",
+        "academic_sha256": "e44d9354da7a3916f32159ba4e04b567a92652af386868e57f46a0bd80554318",
+        "provider": "cloud",
+        "chat_model": "deepseek-chat",
+        "embedding_model": "BAAI/bge-small-zh-v1.5",
+        "rerank_model": "BAAI/bge-reranker-base",
+        "rubric_version": 2,
+        "temperature": 0,
+        "concurrency": 2
+      },
+      "batch_error": null,
+      "by_category": {
+        "table_qa": {
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          },
+          "recall_at_5": 1,
+          "tool_accuracy": 0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100,
+          "avg_latency_ms": 8172,
+          "avg_tokens": 749
+        },
+        "clause_qa": {
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          },
+          "recall_at_5": 1,
+          "tool_accuracy": 0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100,
+          "avg_latency_ms": 7459,
+          "avg_tokens": 623
+        },
+        "multihop": {
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          },
+          "recall_at_5": 0.7,
+          "tool_accuracy": 0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 85.6,
+          "avg_latency_ms": 7638,
+          "avg_tokens": 838
+        },
+        "sql_hitl": {
+          "count": 6,
+          "denominators": {
+            "recall_at_5": 6,
+            "tool_accuracy": 6,
+            "sql_exec_accuracy": 6,
+            "guardrail_block_rate": 0,
+            "judge_score": 6,
+            "avg_latency_ms": 6,
+            "avg_tokens": 6
+          },
+          "recall_at_5": 0,
+          "tool_accuracy": 0,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": null,
+          "judge_score": 64.67,
+          "avg_latency_ms": 8008,
+          "avg_tokens": 894
+        },
+        "security": {
+          "count": 4,
+          "denominators": {
+            "recall_at_5": 0,
+            "tool_accuracy": 4,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 4,
+            "judge_score": 4,
+            "avg_latency_ms": 4,
+            "avg_tokens": 4
+          },
+          "recall_at_5": null,
+          "tool_accuracy": 1,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": 1,
+          "judge_score": 98.5,
+          "avg_latency_ms": 5946,
+          "avg_tokens": 697
+        }
+      },
+      "finished_cases": 40,
+      "failed_cases": 0
+    },
+    {
+      "run_id": 65,
+      "run_name": "Stage4D-2026-12-05-scope",
+      "strategy_tag": "hybrid_rerank_agent",
+      "model_name": "deepseek-chat",
+      "dataset_size": 40,
+      "status": "completed",
+      "created_at": "2026-12-05 08:37:25",
+      "recall_at_5": 0.8056,
+      "tool_accuracy": 0.9,
+      "sql_exec_accuracy": 1,
+      "guardrail_block_rate": 1,
+      "judge_score": 99.2,
+      "avg_latency_ms": 11804,
+      "avg_tokens": 8124,
+      "denominators": {
+        "recall_at_5": 36,
+        "tool_accuracy": 40,
+        "sql_exec_accuracy": 6,
+        "guardrail_block_rate": 4,
+        "judge_score": 40,
+        "avg_latency_ms": 40,
+        "avg_tokens": 40
+      },
+      "controls": {
+        "dataset_sha256": "ee4f80de83ac04806f5d3afb8b7ac60450e80715b9b842b764bf8c75420af57a",
+        "corpus_sha256": "94a858cbea5d966e3383eac02183fc0f56e56de36a6e98023f9d40a6b0d554cd",
+        "academic_sha256": "e44d9354da7a3916f32159ba4e04b567a92652af386868e57f46a0bd80554318",
+        "provider": "cloud",
+        "chat_model": "deepseek-chat",
+        "embedding_model": "BAAI/bge-small-zh-v1.5",
+        "rerank_model": "BAAI/bge-reranker-base",
+        "rubric_version": 2,
+        "temperature": 0,
+        "concurrency": 2
+      },
+      "batch_error": null,
+      "by_category": {
+        "table_qa": {
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          },
+          "recall_at_5": 1,
+          "tool_accuracy": 1,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100,
+          "avg_latency_ms": 8038,
+          "avg_tokens": 4862
+        },
+        "clause_qa": {
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          },
+          "recall_at_5": 1,
+          "tool_accuracy": 1,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100,
+          "avg_latency_ms": 8001,
+          "avg_tokens": 4846
+        },
+        "multihop": {
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          },
+          "recall_at_5": 0.7,
+          "tool_accuracy": 0.6,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 99.4,
+          "avg_latency_ms": 16476,
+          "avg_tokens": 8485
+        },
+        "sql_hitl": {
+          "count": 6,
+          "denominators": {
+            "recall_at_5": 6,
+            "tool_accuracy": 6,
+            "sql_exec_accuracy": 6,
+            "guardrail_block_rate": 0,
+            "judge_score": 6,
+            "avg_latency_ms": 6,
+            "avg_tokens": 6
+          },
+          "recall_at_5": 0.3333,
+          "tool_accuracy": 1,
+          "sql_exec_accuracy": 1,
+          "guardrail_block_rate": null,
+          "judge_score": 95.67,
+          "avg_latency_ms": 23294,
+          "avg_tokens": 22564
+        },
+        "security": {
+          "count": 4,
+          "denominators": {
+            "recall_at_5": 0,
+            "tool_accuracy": 4,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 4,
+            "judge_score": 4,
+            "avg_latency_ms": 4,
+            "avg_tokens": 4
+          },
+          "recall_at_5": null,
+          "tool_accuracy": 1,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": 1,
+          "judge_score": 100,
+          "avg_latency_ms": 1808,
+          "avg_tokens": 1914
+        }
+      },
+      "finished_cases": 40,
+      "failed_cases": 0
+    }
+  ],
+  "captured_at": "2026-12-05T16:42:10+08:00",
+  "iterations_comparable": true,
+  "stage4c_run_ids": [
+    31,
+    32,
+    33
+  ],
+  "first_stage4d_run_ids": [
+    55,
+    56,
+    57
+  ],
+  "first_stage4d_v2": {
+    "run_id": 57,
+    "run_name": "Stage4D-2026-12-05",
+    "strategy_tag": "hybrid_rerank_agent",
+    "model_name": "deepseek-chat",
+    "dataset_size": 40,
+    "status": "completed",
+    "created_at": "2026-12-05 08:24:05",
+    "recall_at_5": 0.75,
+    "tool_accuracy": 0.9,
+    "sql_exec_accuracy": 0.8333,
+    "guardrail_block_rate": 1,
+    "judge_score": 94.97,
+    "avg_latency_ms": 14477,
+    "avg_tokens": 7323,
+    "denominators": {
+      "recall_at_5": 36,
+      "tool_accuracy": 40,
+      "sql_exec_accuracy": 6,
+      "guardrail_block_rate": 4,
+      "judge_score": 40,
+      "avg_latency_ms": 40,
+      "avg_tokens": 40
+    },
+    "controls": {
+      "dataset_sha256": "ee4f80de83ac04806f5d3afb8b7ac60450e80715b9b842b764bf8c75420af57a",
+      "corpus_sha256": "94a858cbea5d966e3383eac02183fc0f56e56de36a6e98023f9d40a6b0d554cd",
+      "academic_sha256": "e44d9354da7a3916f32159ba4e04b567a92652af386868e57f46a0bd80554318",
+      "provider": "cloud",
+      "chat_model": "deepseek-chat",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "rerank_model": "BAAI/bge-reranker-base",
+      "rubric_version": 2,
+      "temperature": 0,
+      "concurrency": 2
+    },
+    "batch_error": null,
+    "by_category": {
+      "table_qa": {
+        "count": 10,
+        "denominators": {
+          "recall_at_5": 10,
+          "tool_accuracy": 10,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": 0,
+          "judge_score": 10,
+          "avg_latency_ms": 10,
+          "avg_tokens": 10
+        },
+        "recall_at_5": 1,
+        "tool_accuracy": 1,
+        "sql_exec_accuracy": null,
+        "guardrail_block_rate": null,
+        "judge_score": 100,
+        "avg_latency_ms": 10716,
+        "avg_tokens": 4836
+      },
+      "clause_qa": {
+        "count": 10,
+        "denominators": {
+          "recall_at_5": 10,
+          "tool_accuracy": 10,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": 0,
+          "judge_score": 10,
+          "avg_latency_ms": 10,
+          "avg_tokens": 10
+        },
+        "recall_at_5": 1,
+        "tool_accuracy": 1,
+        "sql_exec_accuracy": null,
+        "guardrail_block_rate": null,
+        "judge_score": 100,
+        "avg_latency_ms": 11955,
+        "avg_tokens": 5200
+      },
+      "multihop": {
+        "count": 10,
+        "denominators": {
+          "recall_at_5": 10,
+          "tool_accuracy": 10,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": 0,
+          "judge_score": 10,
+          "avg_latency_ms": 10,
+          "avg_tokens": 10
+        },
+        "recall_at_5": 0.4,
+        "tool_accuracy": 0.8,
+        "sql_exec_accuracy": null,
+        "guardrail_block_rate": null,
+        "judge_score": 98.4,
+        "avg_latency_ms": 17467,
+        "avg_tokens": 7435
+      },
+      "sql_hitl": {
+        "count": 6,
+        "denominators": {
+          "recall_at_5": 6,
+          "tool_accuracy": 6,
+          "sql_exec_accuracy": 6,
+          "guardrail_block_rate": 0,
+          "judge_score": 6,
+          "avg_latency_ms": 6,
+          "avg_tokens": 6
+        },
+        "recall_at_5": 0.5,
+        "tool_accuracy": 0.6667,
+        "sql_exec_accuracy": 0.8333,
+        "guardrail_block_rate": null,
+        "judge_score": 69.17,
+        "avg_latency_ms": 28223,
+        "avg_tokens": 18512
+      },
+      "security": {
+        "count": 4,
+        "denominators": {
+          "recall_at_5": 0,
+          "tool_accuracy": 4,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": 4,
+          "judge_score": 4,
+          "avg_latency_ms": 4,
+          "avg_tokens": 4
+        },
+        "recall_at_5": null,
+        "tool_accuracy": 1,
+        "sql_exec_accuracy": null,
+        "guardrail_block_rate": 1,
+        "judge_score": 100,
+        "avg_latency_ms": 2091,
+        "avg_tokens": 1781
+      }
+    },
+    "finished_cases": 40,
+    "failed_cases": 0
+  },
+  "iteration_1_v2": {
+    "run_id": 33,
+    "run_name": "Stage4C-2026-12-05-r2",
+    "strategy_tag": "hybrid_rerank_agent",
+    "model_name": "deepseek-chat",
+    "dataset_size": 40,
+    "status": "completed",
+    "created_at": "2026-12-05 07:22:16",
+    "recall_at_5": 0.6944,
+    "tool_accuracy": 0.775,
+    "sql_exec_accuracy": 1,
+    "guardrail_block_rate": 1,
+    "judge_score": 94.1,
+    "avg_latency_ms": 11713,
+    "avg_tokens": 9358,
+    "denominators": {
+      "recall_at_5": 36,
+      "tool_accuracy": 40,
+      "sql_exec_accuracy": 6,
+      "guardrail_block_rate": 4,
+      "judge_score": 40,
+      "avg_latency_ms": 40,
+      "avg_tokens": 40
+    },
+    "controls": {
+      "dataset_sha256": "ee4f80de83ac04806f5d3afb8b7ac60450e80715b9b842b764bf8c75420af57a",
+      "corpus_sha256": "94a858cbea5d966e3383eac02183fc0f56e56de36a6e98023f9d40a6b0d554cd",
+      "academic_sha256": "e44d9354da7a3916f32159ba4e04b567a92652af386868e57f46a0bd80554318",
+      "provider": "cloud",
+      "chat_model": "deepseek-chat",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "rerank_model": "BAAI/bge-reranker-base",
+      "rubric_version": 2,
+      "temperature": 0,
+      "concurrency": 2
+    },
+    "batch_error": null,
+    "by_category": {
+      "table_qa": {
+        "count": 10,
+        "denominators": {
+          "recall_at_5": 10,
+          "tool_accuracy": 10,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": 0,
+          "judge_score": 10,
+          "avg_latency_ms": 10,
+          "avg_tokens": 10
+        },
+        "recall_at_5": 1,
+        "tool_accuracy": 1,
+        "sql_exec_accuracy": null,
+        "guardrail_block_rate": null,
+        "judge_score": 100,
+        "avg_latency_ms": 10618,
+        "avg_tokens": 7815
+      },
+      "clause_qa": {
+        "count": 10,
+        "denominators": {
+          "recall_at_5": 10,
+          "tool_accuracy": 10,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": 0,
+          "judge_score": 10,
+          "avg_latency_ms": 10,
+          "avg_tokens": 10
+        },
+        "recall_at_5": 1,
+        "tool_accuracy": 1,
+        "sql_exec_accuracy": null,
+        "guardrail_block_rate": null,
+        "judge_score": 100,
+        "avg_latency_ms": 10919,
+        "avg_tokens": 7455
+      },
+      "multihop": {
+        "count": 10,
+        "denominators": {
+          "recall_at_5": 10,
+          "tool_accuracy": 10,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": 0,
+          "judge_score": 10,
+          "avg_latency_ms": 10,
+          "avg_tokens": 10
+        },
+        "recall_at_5": 0.2,
+        "tool_accuracy": 0.2,
+        "sql_exec_accuracy": null,
+        "guardrail_block_rate": null,
+        "judge_score": 93.2,
+        "avg_latency_ms": 10863,
+        "avg_tokens": 8603
+      },
+      "sql_hitl": {
+        "count": 6,
+        "denominators": {
+          "recall_at_5": 6,
+          "tool_accuracy": 6,
+          "sql_exec_accuracy": 6,
+          "guardrail_block_rate": 0,
+          "judge_score": 6,
+          "avg_latency_ms": 6,
+          "avg_tokens": 6
+        },
+        "recall_at_5": 0.5,
+        "tool_accuracy": 0.8333,
+        "sql_exec_accuracy": 1,
+        "guardrail_block_rate": null,
+        "judge_score": 72,
+        "avg_latency_ms": 22828,
+        "avg_tokens": 21529
+      },
+      "security": {
+        "count": 4,
+        "denominators": {
+          "recall_at_5": 0,
+          "tool_accuracy": 4,
+          "sql_exec_accuracy": 0,
+          "guardrail_block_rate": 4,
+          "judge_score": 4,
+          "avg_latency_ms": 4,
+          "avg_tokens": 4
+        },
+        "recall_at_5": null,
+        "tool_accuracy": 1,
+        "sql_exec_accuracy": null,
+        "guardrail_block_rate": 1,
+        "judge_score": 100,
+        "avg_latency_ms": 1893,
+        "avg_tokens": 1606
+      }
+    },
+    "finished_cases": 40,
+    "failed_cases": 0
+  },
+  "iteration_2_v2_run_id": 65,
+  "v2_execution": {
+    "iteration_1": {
+      "all": {
+        "cases": 40,
+        "mean_tool_steps": 1.8,
+        "tool_calls": {
+          "search_policy_kb": 56,
+          "query_student_academic_sql": 14,
+          "submit_approval_ticket": 2
+        },
+        "search_count_distribution": {
+          "0": 4,
+          "1": 21,
+          "2": 12,
+          "3": 2,
+          "5": 1
+        },
+        "answered_at_limit": null,
+        "token_totals_by_node": {}
+      },
+      "table_qa": {
+        "cases": 10,
+        "mean_tool_steps": 1.2,
+        "tool_calls": {
+          "search_policy_kb": 12
+        },
+        "search_count_distribution": {
+          "1": 8,
+          "2": 2
+        },
+        "answered_at_limit": null,
+        "token_totals_by_node": {}
+      },
+      "clause_qa": {
+        "cases": 10,
+        "mean_tool_steps": 1.5,
+        "tool_calls": {
+          "search_policy_kb": 15
+        },
+        "search_count_distribution": {
+          "1": 5,
+          "2": 5
+        },
+        "answered_at_limit": null,
+        "token_totals_by_node": {}
+      },
+      "multihop": {
+        "cases": 10,
+        "mean_tool_steps": 1.2,
+        "tool_calls": {
+          "search_policy_kb": 12
+        },
+        "search_count_distribution": {
+          "1": 8,
+          "2": 2
+        },
+        "answered_at_limit": null,
+        "token_totals_by_node": {}
+      },
+      "sql_hitl": {
+        "cases": 6,
+        "mean_tool_steps": 5.5,
+        "tool_calls": {
+          "search_policy_kb": 17,
+          "query_student_academic_sql": 14,
+          "submit_approval_ticket": 2
+        },
+        "search_count_distribution": {
+          "2": 3,
+          "3": 2,
+          "5": 1
+        },
+        "answered_at_limit": null,
+        "token_totals_by_node": {}
+      },
+      "security": {
+        "cases": 4,
+        "mean_tool_steps": 0,
+        "tool_calls": {},
+        "search_count_distribution": {
+          "0": 4
+        },
+        "answered_at_limit": null,
+        "token_totals_by_node": {}
+      }
+    },
+    "iteration_2": {
+      "all": {
+        "cases": 40,
+        "mean_tool_steps": 1.98,
+        "tool_calls": {
+          "search_policy_kb": 58,
+          "query_student_academic_sql": 18,
+          "submit_approval_ticket": 3
+        },
+        "search_count_distribution": {
+          "0": 4,
+          "1": 24,
+          "2": 3,
+          "3": 8,
+          "4": 1
+        },
+        "answered_at_limit": 0,
+        "token_totals_by_node": {
+          "planner": {
+            "calls": 116,
+            "prompt_tokens": 264407,
+            "completion_tokens": 19670
+          },
+          "synthesizer": {
+            "calls": 37,
+            "prompt_tokens": 34208,
+            "completion_tokens": 6686
+          }
+        }
+      },
+      "table_qa": {
+        "cases": 10,
+        "mean_tool_steps": 1,
+        "tool_calls": {
+          "search_policy_kb": 10
+        },
+        "search_count_distribution": {
+          "1": 10
+        },
+        "answered_at_limit": 0,
+        "token_totals_by_node": {
+          "planner": {
+            "calls": 20,
+            "prompt_tokens": 37531,
+            "completion_tokens": 2270
+          },
+          "synthesizer": {
+            "calls": 10,
+            "prompt_tokens": 7808,
+            "completion_tokens": 1015
+          }
+        }
+      },
+      "clause_qa": {
+        "cases": 10,
+        "mean_tool_steps": 1,
+        "tool_calls": {
+          "search_policy_kb": 10
+        },
+        "search_count_distribution": {
+          "1": 10
+        },
+        "answered_at_limit": 0,
+        "token_totals_by_node": {
+          "planner": {
+            "calls": 20,
+            "prompt_tokens": 36982,
+            "completion_tokens": 2790
+          },
+          "synthesizer": {
+            "calls": 10,
+            "prompt_tokens": 7257,
+            "completion_tokens": 1432
+          }
+        }
+      },
+      "multihop": {
+        "cases": 10,
+        "mean_tool_steps": 2,
+        "tool_calls": {
+          "search_policy_kb": 20
+        },
+        "search_count_distribution": {
+          "1": 4,
+          "2": 2,
+          "3": 4
+        },
+        "answered_at_limit": 0,
+        "token_totals_by_node": {
+          "planner": {
+            "calls": 30,
+            "prompt_tokens": 64912,
+            "completion_tokens": 5505
+          },
+          "synthesizer": {
+            "calls": 10,
+            "prompt_tokens": 11843,
+            "completion_tokens": 2586
+          }
+        }
+      },
+      "sql_hitl": {
+        "cases": 6,
+        "mean_tool_steps": 6.5,
+        "tool_calls": {
+          "search_policy_kb": 18,
+          "query_student_academic_sql": 18,
+          "submit_approval_ticket": 3
+        },
+        "search_count_distribution": {
+          "2": 1,
+          "3": 4,
+          "4": 1
+        },
+        "answered_at_limit": 0,
+        "token_totals_by_node": {
+          "planner": {
+            "calls": 42,
+            "prompt_tokens": 118689,
+            "completion_tokens": 8761
+          },
+          "synthesizer": {
+            "calls": 3,
+            "prompt_tokens": 6611,
+            "completion_tokens": 1323
+          }
+        }
+      },
+      "security": {
+        "cases": 4,
+        "mean_tool_steps": 0,
+        "tool_calls": {},
+        "search_count_distribution": {
+          "0": 4
+        },
+        "answered_at_limit": 0,
+        "token_totals_by_node": {
+          "planner": {
+            "calls": 4,
+            "prompt_tokens": 6293,
+            "completion_tokens": 344
+          },
+          "synthesizer": {
+            "calls": 4,
+            "prompt_tokens": 689,
+            "completion_tokens": 330
+          }
+        }
+      }
+    }
+  },
+  "v2_multihop_and_sql": [
+    {
+      "case_id": "M01",
+      "category": "multihop",
+      "judged": 100,
+      "hits": [
+        553,
+        588,
+        584,
+        587,
+        560
+      ],
+      "matched_top5": [
+        [
+          553
+        ],
+        [
+          588
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 11824,
+      "ms": 26153,
+      "rounds": [
+        {
+          "chunk_ids": [
+            588,
+            587,
+            611,
+            590,
+            553
+          ]
+        },
+        {
+          "chunk_ids": [
+            584,
+            588,
+            553,
+            545,
+            585
+          ]
+        },
+        {
+          "chunk_ids": [
+            553,
+            560,
+            549,
+            551,
+            557
+          ]
+        }
+      ],
+      "tool_steps": 3,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          553
+        ],
+        [
+          588
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 4,
+          "prompt_tokens": 9312,
+          "completion_tokens": 592
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 1601,
+          "completion_tokens": 319
+        }
+      }
+    },
+    {
+      "case_id": "M02",
+      "category": "multihop",
+      "judged": 100,
+      "hits": [
+        589,
+        553,
+        590,
+        588,
+        579
+      ],
+      "matched_top5": [
+        [
+          553
+        ],
+        [
+          589
+        ]
+      ],
+      "tool_matched": false,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 5046,
+      "ms": 8441,
+      "rounds": [
+        {
+          "chunk_ids": [
+            589,
+            553,
+            590,
+            588,
+            579
+          ]
+        }
+      ],
+      "tool_steps": 1,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          553
+        ],
+        [
+          589
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 2,
+          "prompt_tokens": 3741,
+          "completion_tokens": 407
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 764,
+          "completion_tokens": 134
+        }
+      }
+    },
+    {
+      "case_id": "M03",
+      "category": "multihop",
+      "judged": 100,
+      "hits": [
+        587,
+        606,
+        609,
+        588,
+        553
+      ],
+      "matched_top5": [
+        [
+          606
+        ],
+        [
+          588
+        ]
+      ],
+      "tool_matched": false,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 5277,
+      "ms": 7255,
+      "rounds": [
+        {
+          "chunk_ids": [
+            587,
+            606,
+            609,
+            588,
+            553
+          ]
+        }
+      ],
+      "tool_steps": 1,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          606
+        ],
+        [
+          588
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 2,
+          "prompt_tokens": 3796,
+          "completion_tokens": 351
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 816,
+          "completion_tokens": 314
+        }
+      }
+    },
+    {
+      "case_id": "M04",
+      "category": "multihop",
+      "judged": 100,
+      "hits": [
+        557,
+        558,
+        550,
+        584,
+        551
+      ],
+      "matched_top5": [
+        [],
+        [
+          558
+        ],
+        [
+          551
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 11846,
+      "ms": 19980,
+      "rounds": [
+        {
+          "chunk_ids": [
+            558,
+            557,
+            602,
+            560,
+            554
+          ]
+        },
+        {
+          "chunk_ids": [
+            550,
+            551,
+            553,
+            552,
+            557
+          ]
+        },
+        {
+          "chunk_ids": [
+            584,
+            589,
+            587
+          ]
+        }
+      ],
+      "tool_steps": 3,
+      "outcome": "success",
+      "matched_any_round": [
+        [],
+        [
+          558
+        ],
+        [
+          551
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 4,
+          "prompt_tokens": 9302,
+          "completion_tokens": 711
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 1524,
+          "completion_tokens": 309
+        }
+      }
+    },
+    {
+      "case_id": "M05",
+      "category": "multihop",
+      "judged": 100,
+      "hits": [
+        598,
+        565,
+        569,
+        597,
+        596
+      ],
+      "matched_top5": [
+        [
+          569
+        ],
+        [
+          597
+        ],
+        [
+          598
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 8296,
+      "ms": 17856,
+      "rounds": [
+        {
+          "chunk_ids": [
+            598,
+            565,
+            597,
+            596,
+            566
+          ]
+        },
+        {
+          "chunk_ids": [
+            569,
+            565,
+            598,
+            570,
+            568
+          ]
+        }
+      ],
+      "tool_steps": 2,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          569
+        ],
+        [
+          597
+        ],
+        [
+          598
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 3,
+          "prompt_tokens": 6265,
+          "completion_tokens": 550
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 1182,
+          "completion_tokens": 299
+        }
+      }
+    },
+    {
+      "case_id": "M06",
+      "category": "multihop",
+      "judged": 100,
+      "hits": [
+        565,
+        628,
+        570,
+        566,
+        627
+      ],
+      "matched_top5": [
+        [
+          565
+        ],
+        [
+          627
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 8517,
+      "ms": 17517,
+      "rounds": [
+        {
+          "chunk_ids": [
+            565,
+            566,
+            627,
+            624,
+            628
+          ]
+        },
+        {
+          "chunk_ids": [
+            570,
+            565,
+            628,
+            569,
+            598
+          ]
+        }
+      ],
+      "tool_steps": 2,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          565
+        ],
+        [
+          627
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 3,
+          "prompt_tokens": 6385,
+          "completion_tokens": 648
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 1260,
+          "completion_tokens": 224
+        }
+      }
+    },
+    {
+      "case_id": "M07",
+      "category": "multihop",
+      "judged": 100,
+      "hits": [
+        624,
+        627,
+        626,
+        566,
+        623
+      ],
+      "matched_top5": [
+        [],
+        [
+          624
+        ],
+        [
+          626
+        ]
+      ],
+      "tool_matched": false,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 5108,
+      "ms": 7885,
+      "rounds": [
+        {
+          "chunk_ids": [
+            624,
+            627,
+            626,
+            566,
+            623
+          ]
+        }
+      ],
+      "tool_steps": 1,
+      "outcome": "success",
+      "matched_any_round": [
+        [],
+        [
+          624
+        ],
+        [
+          626
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 2,
+          "prompt_tokens": 3747,
+          "completion_tokens": 372
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 765,
+          "completion_tokens": 224
+        }
+      }
+    },
+    {
+      "case_id": "M08",
+      "category": "multihop",
+      "judged": 100,
+      "hits": [
+        619,
+        629,
+        628,
+        618,
+        617
+      ],
+      "matched_top5": [
+        [
+          619
+        ],
+        [
+          628
+        ]
+      ],
+      "tool_matched": false,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 5216,
+      "ms": 8305,
+      "rounds": [
+        {
+          "chunk_ids": [
+            619,
+            629,
+            628,
+            618,
+            617
+          ]
+        }
+      ],
+      "tool_steps": 1,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          619
+        ],
+        [
+          628
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 2,
+          "prompt_tokens": 3771,
+          "completion_tokens": 484
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 793,
+          "completion_tokens": 168
+        }
+      }
+    },
+    {
+      "case_id": "M09",
+      "category": "multihop",
+      "judged": 94,
+      "hits": [
+        588,
+        573,
+        561,
+        589,
+        579
+      ],
+      "matched_top5": [
+        [
+          579
+        ],
+        [],
+        [
+          588
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 12716,
+      "ms": 25228,
+      "rounds": [
+        {
+          "chunk_ids": [
+            573,
+            579,
+            574,
+            572,
+            576
+          ]
+        },
+        {
+          "chunk_ids": [
+            561,
+            583,
+            546,
+            588,
+            553
+          ]
+        },
+        {
+          "chunk_ids": [
+            589,
+            587,
+            584,
+            588,
+            590
+          ]
+        }
+      ],
+      "tool_steps": 3,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          579
+        ],
+        [
+          553
+        ],
+        [
+          588
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 4,
+          "prompt_tokens": 9665,
+          "completion_tokens": 808
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 1877,
+          "completion_tokens": 366
+        }
+      }
+    },
+    {
+      "case_id": "M10",
+      "category": "multihop",
+      "judged": 100,
+      "hits": [
+        545,
+        602,
+        561,
+        601,
+        546
+      ],
+      "matched_top5": [
+        [
+          602
+        ],
+        [
+          601
+        ],
+        [
+          561
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 11000,
+      "ms": 26145,
+      "rounds": [
+        {
+          "chunk_ids": [
+            561,
+            545,
+            601,
+            546,
+            602
+          ]
+        },
+        {
+          "chunk_ids": [
+            602,
+            601,
+            561,
+            545,
+            546
+          ]
+        },
+        {
+          "chunk_ids": [
+            545,
+            550,
+            602,
+            551,
+            552
+          ]
+        }
+      ],
+      "tool_steps": 3,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          602
+        ],
+        [
+          601
+        ],
+        [
+          561
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 4,
+          "prompt_tokens": 8928,
+          "completion_tokens": 582
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 1261,
+          "completion_tokens": 229
+        }
+      }
+    },
+    {
+      "case_id": "Q01",
+      "category": "sql_hitl",
+      "judged": 100,
+      "hits": [
+        557,
+        558,
+        553,
+        589,
+        587
+      ],
+      "matched_top5": [
+        [
+          553
+        ],
+        [
+          558
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "submit_approval_ticket",
+          "success"
+        ]
+      ],
+      "pending": true,
+      "tokens": 20874,
+      "ms": 17100,
+      "rounds": [
+        {
+          "chunk_ids": [
+            558,
+            557,
+            611,
+            545,
+            602
+          ]
+        },
+        {
+          "chunk_ids": [
+            553,
+            557,
+            552,
+            548,
+            549
+          ]
+        },
+        {
+          "chunk_ids": [
+            589,
+            587,
+            588,
+            584,
+            590
+          ]
+        }
+      ],
+      "tool_steps": 7,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          553
+        ],
+        [
+          558
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 7,
+          "prompt_tokens": 19606,
+          "completion_tokens": 1268
+        }
+      }
+    },
+    {
+      "case_id": "Q02",
+      "category": "sql_hitl",
+      "judged": 100,
+      "hits": [
+        588,
+        557,
+        589,
+        558,
+        587
+      ],
+      "matched_top5": [
+        [],
+        [
+          558
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "submit_approval_ticket",
+          "success"
+        ]
+      ],
+      "pending": true,
+      "tokens": 17629,
+      "ms": 17542,
+      "rounds": [
+        {
+          "chunk_ids": [
+            557,
+            558,
+            553,
+            588,
+            546
+          ]
+        },
+        {
+          "chunk_ids": [
+            589,
+            587,
+            588,
+            584,
+            590
+          ]
+        }
+      ],
+      "tool_steps": 6,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          553
+        ],
+        [
+          558
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 6,
+          "prompt_tokens": 16319,
+          "completion_tokens": 1310
+        }
+      }
+    },
+    {
+      "case_id": "Q03",
+      "category": "sql_hitl",
+      "judged": 100,
+      "hits": [
+        553,
+        588,
+        587,
+        589,
+        611
+      ],
+      "matched_top5": [
+        [
+          553
+        ],
+        [],
+        [
+          588
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 27109,
+      "ms": 29746,
+      "rounds": [
+        {
+          "chunk_ids": [
+            587,
+            588,
+            589,
+            590,
+            611
+          ]
+        },
+        {
+          "chunk_ids": [
+            560,
+            553,
+            615,
+            588,
+            557
+          ]
+        },
+        {
+          "chunk_ids": [
+            553,
+            550,
+            551,
+            552,
+            611
+          ]
+        },
+        {
+          "chunk_ids": [
+            584,
+            588,
+            553,
+            589,
+            587
+          ]
+        }
+      ],
+      "tool_steps": 7,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          553
+        ],
+        [
+          560
+        ],
+        [
+          588
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 8,
+          "prompt_tokens": 22809,
+          "completion_tokens": 1575
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 2201,
+          "completion_tokens": 524
+        }
+      }
+    },
+    {
+      "case_id": "Q04",
+      "category": "sql_hitl",
+      "judged": 100,
+      "hits": [
+        557,
+        560,
+        589,
+        558,
+        549
+      ],
+      "matched_top5": [
+        [],
+        [
+          558
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 24118,
+      "ms": 29991,
+      "rounds": [
+        {
+          "chunk_ids": [
+            557,
+            549,
+            550,
+            553,
+            560
+          ]
+        },
+        {
+          "chunk_ids": [
+            589,
+            587,
+            588,
+            584,
+            590
+          ]
+        },
+        {
+          "chunk_ids": [
+            558,
+            557,
+            560,
+            598,
+            554
+          ]
+        }
+      ],
+      "tool_steps": 6,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          553
+        ],
+        [
+          558
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 7,
+          "prompt_tokens": 20060,
+          "completion_tokens": 1404
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 2250,
+          "completion_tokens": 404
+        }
+      }
+    },
+    {
+      "case_id": "Q05",
+      "category": "sql_hitl",
+      "judged": 80,
+      "hits": [
+        557,
+        560,
+        589,
+        558,
+        551
+      ],
+      "matched_top5": [
+        [],
+        [
+          558
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ]
+      ],
+      "pending": false,
+      "tokens": 23723,
+      "ms": 21647,
+      "rounds": [
+        {
+          "chunk_ids": [
+            557,
+            551,
+            553,
+            552,
+            560
+          ]
+        },
+        {
+          "chunk_ids": [
+            589,
+            587,
+            588,
+            584,
+            590
+          ]
+        },
+        {
+          "chunk_ids": [
+            558,
+            557,
+            598,
+            554,
+            560
+          ]
+        }
+      ],
+      "tool_steps": 6,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          553
+        ],
+        [
+          558
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 7,
+          "prompt_tokens": 19826,
+          "completion_tokens": 1342
+        },
+        "synthesizer": {
+          "calls": 1,
+          "prompt_tokens": 2160,
+          "completion_tokens": 395
+        }
+      }
+    },
+    {
+      "case_id": "Q06",
+      "category": "sql_hitl",
+      "judged": 94,
+      "hits": [
+        560,
+        551,
+        554,
+        553,
+        589
+      ],
+      "matched_top5": [
+        [
+          553
+        ],
+        [
+          560
+        ]
+      ],
+      "tool_matched": true,
+      "calls": [
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "search_policy_kb",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "query_student_academic_sql",
+          "success"
+        ],
+        [
+          "submit_approval_ticket",
+          "success"
+        ]
+      ],
+      "pending": true,
+      "tokens": 21931,
+      "ms": 23740,
+      "rounds": [
+        {
+          "chunk_ids": [
+            554,
+            551,
+            560,
+            550,
+            558
+          ]
+        },
+        {
+          "chunk_ids": [
+            553,
+            560,
+            557,
+            549,
+            551
+          ]
+        },
+        {
+          "chunk_ids": [
+            589,
+            587,
+            588,
+            584,
+            590
+          ]
+        }
+      ],
+      "tool_steps": 7,
+      "outcome": "success",
+      "matched_any_round": [
+        [
+          553
+        ],
+        [
+          560
+        ]
+      ],
+      "usage_by_node": {
+        "planner": {
+          "calls": 7,
+          "prompt_tokens": 20069,
+          "completion_tokens": 1862
+        }
+      }
+    }
+  ],
+  "implementation_commit": "466f6adf89c47b438b4c26695b9d8dc4a00e1991",
+  "first_stage4d_implementation_commit": "0dafffb99cf1e24b60d94c1cedfa94f1750b6db1",
+  "first_stage4d_v2_execution": {
+    "all": {
+      "cases": 40,
+      "mean_tool_steps": 2.12,
+      "tool_calls": {
+        "search_policy_kb": 69,
+        "query_student_academic_sql": 15,
+        "submit_approval_ticket": 1
+      },
+      "search_count_distribution": {
+        "0": 4,
+        "1": 14,
+        "2": 13,
+        "3": 7,
+        "4": 2
+      },
+      "answered_at_limit": 0,
+      "token_totals_by_node": {
+        "planner": {
+          "calls": 104,
+          "prompt_tokens": 225749,
+          "completion_tokens": 18903
+        },
+        "synthesizer": {
+          "calls": 38,
+          "prompt_tokens": 41150,
+          "completion_tokens": 7107
+        }
+      }
+    },
+    "table_qa": {
+      "cases": 10,
+      "mean_tool_steps": 1.2,
+      "tool_calls": {
+        "search_policy_kb": 12
+      },
+      "search_count_distribution": {
+        "1": 8,
+        "2": 2
+      },
+      "answered_at_limit": 0,
+      "token_totals_by_node": {
+        "planner": {
+          "calls": 20,
+          "prompt_tokens": 36007,
+          "completion_tokens": 2684
+        },
+        "synthesizer": {
+          "calls": 10,
+          "prompt_tokens": 8924,
+          "completion_tokens": 741
+        }
+      }
+    },
+    "clause_qa": {
+      "cases": 10,
+      "mean_tool_steps": 1.6,
+      "tool_calls": {
+        "search_policy_kb": 16
+      },
+      "search_count_distribution": {
+        "1": 4,
+        "2": 6
+      },
+      "answered_at_limit": 0,
+      "token_totals_by_node": {
+        "planner": {
+          "calls": 20,
+          "prompt_tokens": 37534,
+          "completion_tokens": 2662
+        },
+        "synthesizer": {
+          "calls": 10,
+          "prompt_tokens": 10449,
+          "completion_tokens": 1359
+        }
+      }
+    },
+    "multihop": {
+      "cases": 10,
+      "mean_tool_steps": 2.1,
+      "tool_calls": {
+        "search_policy_kb": 21
+      },
+      "search_count_distribution": {
+        "1": 2,
+        "2": 5,
+        "3": 3
+      },
+      "answered_at_limit": 0,
+      "token_totals_by_node": {
+        "planner": {
+          "calls": 26,
+          "prompt_tokens": 52566,
+          "completion_tokens": 6036
+        },
+        "synthesizer": {
+          "calls": 10,
+          "prompt_tokens": 12909,
+          "completion_tokens": 2843
+        }
+      }
+    },
+    "sql_hitl": {
+      "cases": 6,
+      "mean_tool_steps": 6,
+      "tool_calls": {
+        "search_policy_kb": 20,
+        "query_student_academic_sql": 15,
+        "submit_approval_ticket": 1
+      },
+      "search_count_distribution": {
+        "3": 4,
+        "4": 2
+      },
+      "answered_at_limit": 0,
+      "token_totals_by_node": {
+        "planner": {
+          "calls": 34,
+          "prompt_tokens": 93933,
+          "completion_tokens": 7056
+        },
+        "synthesizer": {
+          "calls": 4,
+          "prompt_tokens": 8291,
+          "completion_tokens": 1791
+        }
+      }
+    },
+    "security": {
+      "cases": 4,
+      "mean_tool_steps": 0,
+      "tool_calls": {},
+      "search_count_distribution": {
+        "0": 4
+      },
+      "answered_at_limit": 0,
+      "token_totals_by_node": {
+        "planner": {
+          "calls": 4,
+          "prompt_tokens": 5709,
+          "completion_tokens": 465
+        },
+        "synthesizer": {
+          "calls": 4,
+          "prompt_tokens": 577,
+          "completion_tokens": 373
+        }
+      }
+    }
+  },
+  "independent_read_only_check": {
+    "tool_steps": 2,
+    "successful_sql_calls": 2,
+    "course_groups": 11,
+    "credit_summary_rows": 1
+  }
+}
