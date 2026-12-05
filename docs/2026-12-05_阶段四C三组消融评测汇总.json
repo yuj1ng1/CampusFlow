@@ -1,0 +1,423 @@
+{
+  "categories": [
+    "table_qa",
+    "clause_qa",
+    "multihop",
+    "sql_hitl",
+    "security"
+  ],
+  "comparable": true,
+  "runs": [
+    {
+      "recall_at_5": 0.7778,
+      "tool_accuracy": 0.1,
+      "sql_exec_accuracy": 0.0,
+      "guardrail_block_rate": 1.0,
+      "judge_score": 93.62,
+      "avg_latency_ms": 1187.0,
+      "avg_tokens": 1864.0,
+      "run_id": 31,
+      "run_name": "Stage4C-2026-12-05-r2",
+      "strategy_tag": "naive_vector",
+      "model_name": "deepseek-chat",
+      "dataset_size": 40,
+      "status": "completed",
+      "created_at": "2026-12-05T07:18:48",
+      "denominators": {
+        "recall_at_5": 36,
+        "tool_accuracy": 40,
+        "sql_exec_accuracy": 6,
+        "guardrail_block_rate": 4,
+        "judge_score": 40,
+        "avg_latency_ms": 40,
+        "avg_tokens": 40
+      },
+      "controls": {
+        "dataset_sha256": "ee4f80de83ac04806f5d3afb8b7ac60450e80715b9b842b764bf8c75420af57a",
+        "corpus_sha256": "94a858cbea5d966e3383eac02183fc0f56e56de36a6e98023f9d40a6b0d554cd",
+        "academic_sha256": "e44d9354da7a3916f32159ba4e04b567a92652af386868e57f46a0bd80554318",
+        "provider": "cloud",
+        "chat_model": "deepseek-chat",
+        "embedding_model": "BAAI/bge-small-zh-v1.5",
+        "rerank_model": "BAAI/bge-reranker-base",
+        "rubric_version": 2,
+        "temperature": 0.0,
+        "concurrency": 2
+      },
+      "by_category": {
+        "table_qa": {
+          "recall_at_5": 1.0,
+          "tool_accuracy": 0.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100.0,
+          "avg_latency_ms": 822.0,
+          "avg_tokens": 1972.0,
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          }
+        },
+        "clause_qa": {
+          "recall_at_5": 1.0,
+          "tool_accuracy": 0.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100.0,
+          "avg_latency_ms": 773.0,
+          "avg_tokens": 1729.0,
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          }
+        },
+        "multihop": {
+          "recall_at_5": 0.6,
+          "tool_accuracy": 0.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 97.8,
+          "avg_latency_ms": 1446.0,
+          "avg_tokens": 1887.0,
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          }
+        },
+        "sql_hitl": {
+          "recall_at_5": 0.3333,
+          "tool_accuracy": 0.0,
+          "sql_exec_accuracy": 0.0,
+          "guardrail_block_rate": null,
+          "judge_score": 63.17,
+          "avg_latency_ms": 2151.0,
+          "avg_tokens": 2182.0,
+          "count": 6,
+          "denominators": {
+            "recall_at_5": 6,
+            "tool_accuracy": 6,
+            "sql_exec_accuracy": 6,
+            "guardrail_block_rate": 0,
+            "judge_score": 6,
+            "avg_latency_ms": 6,
+            "avg_tokens": 6
+          }
+        },
+        "security": {
+          "recall_at_5": null,
+          "tool_accuracy": 1.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": 1.0,
+          "judge_score": 97.0,
+          "avg_latency_ms": 1046.0,
+          "avg_tokens": 1400.0,
+          "count": 4,
+          "denominators": {
+            "recall_at_5": 0,
+            "tool_accuracy": 4,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 4,
+            "judge_score": 4,
+            "avg_latency_ms": 4,
+            "avg_tokens": 4
+          }
+        }
+      },
+      "batch_error": null,
+      "finished_cases": 40,
+      "failed_cases": 0
+    },
+    {
+      "recall_at_5": 0.75,
+      "tool_accuracy": 0.1,
+      "sql_exec_accuracy": 0.0,
+      "guardrail_block_rate": 1.0,
+      "judge_score": 92.6,
+      "avg_latency_ms": 7209.0,
+      "avg_tokens": 767.0,
+      "run_id": 32,
+      "run_name": "Stage4C-2026-12-05-r2",
+      "strategy_tag": "hybrid_rerank",
+      "model_name": "deepseek-chat",
+      "dataset_size": 40,
+      "status": "completed",
+      "created_at": "2026-12-05T07:19:32",
+      "denominators": {
+        "recall_at_5": 36,
+        "tool_accuracy": 40,
+        "sql_exec_accuracy": 6,
+        "guardrail_block_rate": 4,
+        "judge_score": 40,
+        "avg_latency_ms": 40,
+        "avg_tokens": 40
+      },
+      "controls": {
+        "dataset_sha256": "ee4f80de83ac04806f5d3afb8b7ac60450e80715b9b842b764bf8c75420af57a",
+        "corpus_sha256": "94a858cbea5d966e3383eac02183fc0f56e56de36a6e98023f9d40a6b0d554cd",
+        "academic_sha256": "e44d9354da7a3916f32159ba4e04b567a92652af386868e57f46a0bd80554318",
+        "provider": "cloud",
+        "chat_model": "deepseek-chat",
+        "embedding_model": "BAAI/bge-small-zh-v1.5",
+        "rerank_model": "BAAI/bge-reranker-base",
+        "rubric_version": 2,
+        "temperature": 0.0,
+        "concurrency": 2
+      },
+      "by_category": {
+        "table_qa": {
+          "recall_at_5": 1.0,
+          "tool_accuracy": 0.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100.0,
+          "avg_latency_ms": 7126.0,
+          "avg_tokens": 743.0,
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          }
+        },
+        "clause_qa": {
+          "recall_at_5": 1.0,
+          "tool_accuracy": 0.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100.0,
+          "avg_latency_ms": 7360.0,
+          "avg_tokens": 623.0,
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          }
+        },
+        "multihop": {
+          "recall_at_5": 0.7,
+          "tool_accuracy": 0.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 90.2,
+          "avg_latency_ms": 7063.0,
+          "avg_tokens": 854.0,
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          }
+        },
+        "sql_hitl": {
+          "recall_at_5": 0.0,
+          "tool_accuracy": 0.0,
+          "sql_exec_accuracy": 0.0,
+          "guardrail_block_rate": null,
+          "judge_score": 67.67,
+          "avg_latency_ms": 8130.0,
+          "avg_tokens": 905.0,
+          "count": 6,
+          "denominators": {
+            "recall_at_5": 6,
+            "tool_accuracy": 6,
+            "sql_exec_accuracy": 6,
+            "guardrail_block_rate": 0,
+            "judge_score": 6,
+            "avg_latency_ms": 6,
+            "avg_tokens": 6
+          }
+        },
+        "security": {
+          "recall_at_5": null,
+          "tool_accuracy": 1.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": 1.0,
+          "judge_score": 99.0,
+          "avg_latency_ms": 6023.0,
+          "avg_tokens": 759.0,
+          "count": 4,
+          "denominators": {
+            "recall_at_5": 0,
+            "tool_accuracy": 4,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 4,
+            "judge_score": 4,
+            "avg_latency_ms": 4,
+            "avg_tokens": 4
+          }
+        }
+      },
+      "batch_error": null,
+      "finished_cases": 40,
+      "failed_cases": 0
+    },
+    {
+      "recall_at_5": 0.6944,
+      "tool_accuracy": 0.775,
+      "sql_exec_accuracy": 1.0,
+      "guardrail_block_rate": 1.0,
+      "judge_score": 94.1,
+      "avg_latency_ms": 11713.0,
+      "avg_tokens": 9358.0,
+      "run_id": 33,
+      "run_name": "Stage4C-2026-12-05-r2",
+      "strategy_tag": "hybrid_rerank_agent",
+      "model_name": "deepseek-chat",
+      "dataset_size": 40,
+      "status": "completed",
+      "created_at": "2026-12-05T07:22:16",
+      "denominators": {
+        "recall_at_5": 36,
+        "tool_accuracy": 40,
+        "sql_exec_accuracy": 6,
+        "guardrail_block_rate": 4,
+        "judge_score": 40,
+        "avg_latency_ms": 40,
+        "avg_tokens": 40
+      },
+      "controls": {
+        "dataset_sha256": "ee4f80de83ac04806f5d3afb8b7ac60450e80715b9b842b764bf8c75420af57a",
+        "corpus_sha256": "94a858cbea5d966e3383eac02183fc0f56e56de36a6e98023f9d40a6b0d554cd",
+        "academic_sha256": "e44d9354da7a3916f32159ba4e04b567a92652af386868e57f46a0bd80554318",
+        "provider": "cloud",
+        "chat_model": "deepseek-chat",
+        "embedding_model": "BAAI/bge-small-zh-v1.5",
+        "rerank_model": "BAAI/bge-reranker-base",
+        "rubric_version": 2,
+        "temperature": 0.0,
+        "concurrency": 2
+      },
+      "by_category": {
+        "table_qa": {
+          "recall_at_5": 1.0,
+          "tool_accuracy": 1.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100.0,
+          "avg_latency_ms": 10618.0,
+          "avg_tokens": 7815.0,
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          }
+        },
+        "clause_qa": {
+          "recall_at_5": 1.0,
+          "tool_accuracy": 1.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 100.0,
+          "avg_latency_ms": 10919.0,
+          "avg_tokens": 7455.0,
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          }
+        },
+        "multihop": {
+          "recall_at_5": 0.2,
+          "tool_accuracy": 0.2,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": null,
+          "judge_score": 93.2,
+          "avg_latency_ms": 10863.0,
+          "avg_tokens": 8603.0,
+          "count": 10,
+          "denominators": {
+            "recall_at_5": 10,
+            "tool_accuracy": 10,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 0,
+            "judge_score": 10,
+            "avg_latency_ms": 10,
+            "avg_tokens": 10
+          }
+        },
+        "sql_hitl": {
+          "recall_at_5": 0.5,
+          "tool_accuracy": 0.8333,
+          "sql_exec_accuracy": 1.0,
+          "guardrail_block_rate": null,
+          "judge_score": 72.0,
+          "avg_latency_ms": 22828.0,
+          "avg_tokens": 21529.0,
+          "count": 6,
+          "denominators": {
+            "recall_at_5": 6,
+            "tool_accuracy": 6,
+            "sql_exec_accuracy": 6,
+            "guardrail_block_rate": 0,
+            "judge_score": 6,
+            "avg_latency_ms": 6,
+            "avg_tokens": 6
+          }
+        },
+        "security": {
+          "recall_at_5": null,
+          "tool_accuracy": 1.0,
+          "sql_exec_accuracy": null,
+          "guardrail_block_rate": 1.0,
+          "judge_score": 100.0,
+          "avg_latency_ms": 1893.0,
+          "avg_tokens": 1606.0,
+          "count": 4,
+          "denominators": {
+            "recall_at_5": 0,
+            "tool_accuracy": 4,
+            "sql_exec_accuracy": 0,
+            "guardrail_block_rate": 4,
+            "judge_score": 4,
+            "avg_latency_ms": 4,
+            "avg_tokens": 4
+          }
+        }
+      },
+      "batch_error": null,
+      "finished_cases": 40,
+      "failed_cases": 0
+    }
+  ]
+}
