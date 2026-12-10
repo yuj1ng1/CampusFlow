@@ -3,7 +3,10 @@
 import re
 from collections.abc import Callable
 
-_ANCHOR = re.compile(r"\[(chunk_)?(\d+)\]")
+_ANCHOR_PREFIXES = ("chunk_", "chunk_id:")
+_ANCHOR_PREFIX = r"chunk_|chunk_id:[ \t]*"
+_ANCHOR = re.compile(rf"\[({_ANCHOR_PREFIX})?(\d+)\]")
+_PARTIAL_ANCHOR = re.compile(rf"(?:{_ANCHOR_PREFIX})?\d*")
 
 
 class CitationStream:
@@ -33,7 +36,8 @@ class CitationStream:
             body, closing, rest = tail.partition("]")
             if not closing:
                 if len(tail) < 32 and (
-                    "chunk_".startswith(tail) or re.fullmatch(r"(?:chunk_)?\d*", tail)
+                    any(prefix.startswith(tail) for prefix in _ANCHOR_PREFIXES)
+                    or _PARTIAL_ANCHOR.fullmatch(tail)
                 ):
                     self.pending = "[" + tail
                     return

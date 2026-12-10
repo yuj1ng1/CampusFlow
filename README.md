@@ -165,3 +165,4 @@ docker compose cp backend:/tmp/campusflow-eval.json (Join-Path $env:TEMP 'campus
 - [阶段四 B 前端工作台与全栈编排](docs/2026-12-04_阶段四B前端工作台与全栈编排验收报告.md)
 - [阶段四 C 真模型验收与 40 题消融](docs/2026-12-05_阶段四C真模型验收与40题消融评测报告.md) · [三组对比数据 JSON](docs/2026-12-05_阶段四C三组消融评测汇总.json)
 - [阶段四 D 消融诊断与 Agent 调优复测](docs/2026-12-05_阶段四D消融诊断与Agent调优复测报告.md) · [复测对比数据 JSON](docs/2026-12-05_阶段四D三组消融复测对比.json)
+- [v1.1 高校 PDF 版式治理与精选校规接入](docs/2026-12-10_v1.1真实高校PDF版式治理与校规接入验收报告.md)

@@ -8,7 +8,10 @@ from backend.app.core.errors import BusinessError
 from backend.app.rag.parser import SourceType
 
 UPLOAD_TYPES: dict[str, SourceType] = {".pdf": "pdf", ".docx": "docx", ".md": "markdown"}
-_MANAGED_NAME = re.compile(r"(?:[a-f0-9]{32}|sample-[a-f0-9]{64})\.(?:pdf|docx|md)|web-[1-9]\d*\.txt")
+_MANAGED_NAME = re.compile(
+    r"(?:[a-f0-9]{32}|sample-[a-f0-9]{64})\.(?:pdf|docx|md)"
+    r"|local-corpus-[0-9]{2}\.(?:pdf|docx)|web-[1-9]\d*\.txt",
+)
 _UNSAFE_FILENAME = re.compile(r'[/\\:\x00-\x1f\x7f]')
 
 

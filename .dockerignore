@@ -11,6 +11,7 @@
 !scripts/__init__.py
 !scripts/seed_mock_data.py
 !scripts/import_sample_docs.py
+!scripts/import_local_corpus.py
 !scripts/run_eval.py
 !data/
 !data/eval_dataset.json

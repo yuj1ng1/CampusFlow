@@ -1,8 +1,10 @@
 """将制度文件解析成可溯源、顺序稳定的正文与表格块。"""
 
 import re
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from itertools import islice
+from math import hypot
 from pathlib import Path
 from typing import Any, Literal
 from zipfile import ZipFile
@@ -12,6 +14,9 @@ from docx import Document
 from docx.text.paragraph import Paragraph
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
+from pdfplumber.page import Page
+
+from backend.app.rag.pdf_layout import Box, PdfTable, read_pdf_tables
 
 SourceType = Literal["pdf", "docx", "markdown", "web_url"]
 BlockType = Literal["text", "table"]
@@ -20,6 +25,13 @@ _ORDINAL = r"[〇零一二两三四五六七八九十百千万\d]+"
 _HEADING = re.compile(rf"^\s*(第\s*{_ORDINAL}\s*([章节条])|{_ORDINAL}[、．])")
 _ARTICLE_RANGE = re.compile(rf"^\s*(?:至|到|和|及|、)\s*第\s*{_ORDINAL}\s*条")
 _CAPTION = re.compile(rf"^表\s*{_ORDINAL}[\s：:、]+")
+_LETTERED_HEADING = re.compile(r"^\s*([A-Z])\s*类\s*[：:]")
+_ACCESS_MARK = re.compile(r"(?:^|[\s/·|])(?:公开|内部|受控|限阅|秘密|机密|绝密)\s*$")
+_PRINTED_PAGE = re.compile(
+    r"(?:\d{1,3}|[—–−-]+\s*\d{1,4}\s*[—–−-]+|第\s*\d{1,4}\s*页(?:\s*共\s*\d{1,4}\s*页)?"
+    r"|\d{1,4}\s*[/／]\s*\d{1,4}|Page\s+\d{1,4}(?:\s+of\s+\d{1,4})?)",
+    re.IGNORECASE,
+)
 _DOCX_HEADING = re.compile(r"^(?:Heading|标题)\s*(\d+)$", re.IGNORECASE)
 _DOCX_MAX_EXPANDED_BYTES = 100 * 1024 * 1024
 
@@ -51,6 +63,9 @@ def _heading(value: str, level: int | None) -> tuple[int, str] | None:
         if marker == "节":
             return 3, plain
         return (4 if marker == "条" else 5), "".join(match[1].split())
+    group = _LETTERED_HEADING.match(plain)
+    if group is not None:
+        return 6, f"{group[1]}类"
     return (level, plain) if level is not None and plain else None
 
 
@@ -115,41 +130,141 @@ class _Blocks:
         self._caption = value if not literal and _CAPTION.match(value) else ""
         self._lines.append(value)
 
-    def table(self, rows: list[list[str | None]]) -> None:
+    def table(self, rows: list[list[str | None]], *, caption: str = "") -> None:
         content = _table_markdown(rows)
         if content:
             self.flush()
-            self.items.append(Block(self._section(self._caption), self.page, "table", content))
+            self.items.append(Block(self._section(caption or self._caption), self.page, "table", content))
             self._caption = ""
 
 
+@dataclass(frozen=True, slots=True)
+class _PdfLine:
+    top: float
+    left: float
+    text: str
+    margin_key: tuple[str, int, int, str] | None
+
+
+@dataclass(frozen=True, slots=True)
+class _PdfPage:
+    number: int
+    height: float
+    lines: list[_PdfLine]
+    tables: list[PdfTable]
+    has_images: bool
+
+
+def _page_object(obj: dict[str, Any]) -> bool:
+    if obj.get("object_type") != "char":
+        return True
+    a, b, *_ = obj["matrix"]
+    size = hypot(a, b)
+    # upright 会放行斜排水印。按字的基线方向识别斜排，同时保留正交的表内竖排文字。
+    return not (abs(a) > 0.26 * size and abs(b) > 0.26 * size)
+
+
+def _inside_box(char: dict[str, Any], box: Box) -> bool:
+    left, top, right, bottom = box
+    x = (char["x0"] + char["x1"]) / 2
+    y = (char["top"] + char["bottom"]) / 2
+    return left <= x < right and top <= y < bottom
+
+
+def _visible_in_margin(char: dict[str, Any]) -> bool:
+    color = char.get("non_stroking_color")
+    if not color or len(color) == 4:
+        return True
+    return not all(channel >= 0.99 for channel in color)
+
+
+def _pdf_lines(page: Page, boxes: list[Box]) -> list[_PdfLine]:
+    def body_character(char: dict[str, Any]) -> bool:
+        return char.get("object_type") == "char" and not any(_inside_box(char, box) for box in boxes)
+
+    # 表格范围先从正文抽取中排除，抑制串列和同一数据的双份索引。
+    lines = page.filter(body_character).extract_text_lines()
+    result = []
+    for index, line in enumerate(lines):
+        top, bottom = line["top"], line["bottom"]
+        left, right = line["x0"], line["x1"]
+        margin_key = None
+        center_y = (top + bottom) / 2 - page.bbox[1]
+        if center_y <= page.height * 0.10 or center_y >= page.height * 0.90:
+            visible = "".join(char["text"] for char in line["chars"] if _visible_in_margin(char)).strip()
+            center_x = ((left + right) / 2 - page.bbox[0]) / page.width
+            anchored = center_x <= 0.28 or center_x >= 0.72 or abs(center_x - 0.5) <= 0.12
+            prior_gap = top - lines[index - 1]["bottom"] if index else page.height
+            following_gap = lines[index + 1]["top"] - bottom if index + 1 < len(lines) else page.height
+            # 孤立的页码须同时满足边缘位置和间距。正文中间的数字、年份和专业代码保持原样。
+            if (
+                anchored
+                and min(prior_gap, following_gap) >= 0.5 * (bottom - top)
+                and _PRINTED_PAGE.fullmatch(visible)
+            ):
+                continue
+            # 公开、内部等分发级别是文件内容，重复出现时仍须保留其页边标记。
+            if len(visible) <= 80 and visible and not _ACCESS_MARK.search(line["text"]):
+                edge = "top" if center_y < page.height / 2 else "bottom"
+                margin_key = (edge, round(center_x * 50), round(center_y / 4), "".join(visible.split()))
+        result.append(_PdfLine(top, left, line["text"], margin_key))
+    return result
+
+
+def _read_pdf_page(page: Page) -> _PdfPage:
+    # 在表格和正文抽取前统一清掉倾斜字和同位复印字，避免水印落入表格单元格。
+    clean = page.filter(_page_object).dedupe_chars()
+    boxes = []
+    tables = []
+    for raw in clean.find_tables():
+        parts = read_pdf_tables(raw)
+        if parts is not None:
+            boxes.append(raw.bbox)
+            tables.extend(parts)
+    return _PdfPage(page.page_number, page.height, _pdf_lines(clean, boxes), tables, bool(page.images))
+
+
 def _parse_pdf(path: Path, output: _Blocks) -> None:
+    pages = []
+    repetitions: Counter[tuple[str, int, int, str]] = Counter()
     with pdfplumber.open(path) as document:
         for page in document.pages:
-            output.start_page(page.page_number)
-            tables = page.find_tables()
-            boxes = [table.bbox for table in tables]
-
-            def body_character(char: dict[str, Any]) -> bool:
-                if char.get("object_type") != "char":
-                    return False
-                x = (char["x0"] + char["x1"]) / 2
-                y = (char["top"] + char["bottom"]) / 2
-                return not any(
-                    left <= x < right and top <= y < bottom
-                    for left, top, right, bottom in boxes
-                )
-
-            # 先去掉已归入表格 bbox 的字符，再抽正文，避免列错位和双份索引。
-            lines = page.filter(body_character).extract_text_lines(return_chars=False)
-            events = [(line["top"], line["x0"], line["text"]) for line in lines]
-            events.extend((table.bbox[1], table.bbox[0], table.extract()) for table in tables)
-            for _, _, value in sorted(events, key=lambda event: event[:2]):
-                if isinstance(value, str):
-                    output.line(value)
-                else:
-                    output.table(value)
+            layout = _read_pdf_page(page)
+            pages.append(layout)
+            repetitions.update({line.margin_key for line in layout.lines if line.margin_key is not None})
             page.close()
+
+    previous: PdfTable | None = None
+    for page in pages:
+        output.start_page(page.number)
+        events: list[tuple[float, float, str | PdfTable]] = [
+            (line.top, line.left, line.text)
+            for line in page.lines if line.margin_key is None or repetitions[line.margin_key] < 2
+        ]
+        events.extend((table.box[1], table.box[0], table) for table in page.tables)
+        events.sort(key=lambda event: event[:2])
+        for index, (top, _, value) in enumerate(events):
+            if isinstance(value, str):
+                output.line(value)
+            else:
+                table = value
+                header, rows = table.headings, table.rows
+                # 续表必须是本页第一个有效区域，并与上一页最后一个表的列界和数据形态吻合。
+                if index == 0 and top <= page.height * 0.15 and previous and table.continues(previous):
+                    header, rows = previous.headings, table.continuation_rows
+                output.table([header, *rows], caption=table.caption)
+                for note in table.notes:
+                    output.line(note)
+                if index == len(events) - 1 and table.box[3] >= page.height * 0.82 and not table.notes:
+                    previous = replace(table, headings=header, rows=rows)
+                    continue
+            previous = None
+        if not events:
+            previous = None
+
+    output.flush()
+    if not output.items and any(page.has_images for page in pages):
+        raise DocumentParseError("该 PDF 为纯图片扫描件，缺少可提取文本层，暂不支持直接索引")
 
 
 def _parse_docx(path: Path, output: _Blocks) -> None:

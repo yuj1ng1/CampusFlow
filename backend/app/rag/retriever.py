@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from backend.app.core.errors import BusinessError
 from backend.app.core.llm_client import ModelClient
 from backend.app.db.models import KbChunk, KbDocument, UserRole
+from backend.app.rag.chunker import retrieval_prefix
 from backend.app.rag.parser import BlockType
 from backend.app.rag.vector_index import RECALL_LIMIT, VectorIndex, Visibility
 
@@ -39,7 +40,7 @@ def _ready_documents(user_role: UserRole) -> ColumnElement[bool]:
 
 def retrieval_text(title: str, section: str | None, content: str) -> str:
     """让正文与表格均携带标题和章节上下文参与召回。"""
-    return "\n".join(part for part in (title, section, content) if part)
+    return "\n".join((*retrieval_prefix(title, section), content))
 
 
 def _tokenize(text: str) -> list[str]:

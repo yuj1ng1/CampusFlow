@@ -201,7 +201,7 @@ class DocumentIndexer:
                         path,
                         cast(SourceType, document.source_type),
                     )
-                    chunks = chunk_document(doc_id, blocks)
+                    chunks = chunk_document(doc_id, blocks, title=document.title)
                     if not chunks:
                         raise DocumentParseError("文档没有可索引的切块")
 

@@ -1,12 +1,14 @@
 """以八份正式样本核对解析、溯源和切块边界。"""
 
+from itertools import pairwise
 from pathlib import Path
 from uuid import UUID
 
 import pytest
 
-from backend.app.rag.chunker import chunk_document
-from backend.app.rag.parser import Block, DocumentParseError, parse_document
+from backend.app.rag.chunker import chunk_document, estimate_tokens
+from backend.app.rag.parser import Block, parse_document
+from backend.app.rag.retriever import retrieval_text
 from backend.app.rag.storage import upload_format
 from scripts.import_sample_docs import SAMPLE_DIR, SAMPLE_VISIBILITIES
 
@@ -122,15 +124,19 @@ def test_text_splitting_matches_size_overlap_and_page_boundaries() -> None:
         Block("第二章 / 第三条", 2, "text", content),
         Block("第二章 / 第三条", 3, "text", "第三页仍属于第三条"),
     ]
-    chunks = chunk_document(1, blocks)
-    assert [len(chunk.content) for chunk in chunks[:3]] == [700, 700, 340]
-    for left, right in zip(chunks[:2], chunks[1:3], strict=True):
+    title = "真实制度标题"
+    chunks = chunk_document(1, blocks, title=title)
+    first_page = chunks[:-1]
+    assert len(first_page) > 3
+    for left, right in pairwise(first_page):
         assert left.content[-80:] == right.content[:80]
         assert left.page_no == right.page_no == 2
+    assert first_page[0].content + "".join(chunk.content[80:] for chunk in first_page[1:]) == content
+    assert all(estimate_tokens(retrieval_text(title, c.section_title, c.content)) + 99 <= 512 for c in chunks)
     assert chunks[-1].page_no == 3 and chunks[-1].content == "第三页仍属于第三条"
 
 
-def test_large_tables_repeat_header_and_never_split_a_single_row() -> None:
+def test_large_tables_repeat_header_and_split_long_values() -> None:
     header = ["| 项目 | 说明 |", "| --- | --- |"]
     rows = [f"| {index} | {'说明' * 90} |" for index in range(10)]
     rows.append(f"| 大行 | {'单元格' * 280} |")
@@ -142,12 +148,15 @@ def test_large_tables_repeat_header_and_never_split_a_single_row() -> None:
         assert chunk.section_title == "第二章" and chunk.page_no == 3
         lines = chunk.content.splitlines()
         assert lines[:2] == header
-        assert len(chunk.content) <= 700 or lines[2:] == [rows[-1]]
+        assert estimate_tokens(retrieval_text("", chunk.section_title, chunk.content)) + 99 <= 512
         read_rows.extend(lines[2:])
-    assert read_rows == rows
+    assert read_rows[:10] == rows[:10]
+    assert all(row.startswith("| 大行 |") for row in read_rows[10:])
+    assert "".join(row.split("|")[2].strip() for row in read_rows[10:]) == "单元格" * 280
 
 
-def test_unstorable_table_fails_without_splitting_its_cell() -> None:
+def test_formerly_unstorable_table_keeps_all_cell_text() -> None:
     block = Block("第一章", 1, "table", f"| 列 |\n| --- |\n| {'中' * 22000} |")
-    with pytest.raises(DocumentParseError, match="表头与单行内容超过数据库上限"):
-        chunk_document(7, [block])
+    chunks = chunk_document(7, [block])
+    assert all(chunk.content.startswith("| 表内行号 | 列 |") for chunk in chunks)
+    assert "".join(chunk.content.splitlines()[2].split("|")[2].strip() for chunk in chunks) == "中" * 22000
