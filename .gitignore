@@ -21,5 +21,6 @@ frontend/dist/
 mysql_data/
 qdrant_storage/
 data/uploads/
+docs/assets/
 ~$*.docx
 ~$*.xlsx

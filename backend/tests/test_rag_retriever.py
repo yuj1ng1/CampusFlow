@@ -3,7 +3,12 @@
 import pytest
 
 from backend.app.core.errors import BusinessError
-from backend.app.rag.retriever import _SparseSnapshot, allowed_visibilities, reciprocal_rank_fusion
+from backend.app.rag.retriever import (
+    _scoped_document_ids,
+    _SparseSnapshot,
+    allowed_visibilities,
+    reciprocal_rank_fusion,
+)
 
 
 def test_rrf_adds_one_based_reciprocal_ranks_and_caps_candidates() -> None:
@@ -32,3 +37,18 @@ def test_unknown_role_is_rejected_before_retrieval() -> None:
     with pytest.raises(BusinessError) as failure:
         allowed_visibilities("staff")
     assert failure.value.status_code == 403
+
+
+def test_school_award_uses_authorized_excerpt_with_scope_preserving_fallback() -> None:
+    full_handbook = {11: "福建理工大学学生手册（2024学生版，校内资料）.pdf"}
+    documents = {
+        **full_handbook,
+        12: "本科生奖学金评定办法（2024手册节选）.pdf",
+        13: "本科生国家奖学金评审办法.pdf",
+    }
+
+    assert _scoped_document_ids("校级综合二等奖学金的基本条件", documents) == [12]
+    assert _scoped_document_ids("本科生奖学金评定办法的适用对象", documents) == [12]
+    assert _scoped_document_ids("校综合一等奖学金与国家奖学金有什么区别", documents) == [11, 12, 13]
+    assert _scoped_document_ids("2026学年校综合一等奖学金的条件", documents) == [11, 12, 13]
+    assert _scoped_document_ids("校级综合一等奖学金的基本条件", full_handbook) == [11]

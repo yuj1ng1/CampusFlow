@@ -8,9 +8,11 @@ from backend.app.core.errors import BusinessError
 from backend.app.rag.parser import SourceType
 
 UPLOAD_TYPES: dict[str, SourceType] = {".pdf": "pdf", ".docx": "docx", ".md": "markdown"}
+LOCAL_CORPUS_HASH_ARCHIVE = re.compile(r"local-corpus-[a-f0-9]{64}\.(?:pdf|docx|md)")
 _MANAGED_NAME = re.compile(
     r"(?:[a-f0-9]{32}|sample-[a-f0-9]{64})\.(?:pdf|docx|md)"
-    r"|local-corpus-[0-9]{2}\.(?:pdf|docx)|web-[1-9]\d*\.txt",
+    r"|local-corpus-[0-9]{2}\.(?:pdf|docx)|web-[1-9]\d*\.txt"
+    rf"|{LOCAL_CORPUS_HASH_ARCHIVE.pattern}",
 )
 _UNSAFE_FILENAME = re.compile(r'[/\\:\x00-\x1f\x7f]')
 
@@ -46,6 +48,12 @@ class DocumentStorage:
         if path.is_symlink() or path.resolve().parent != self._root:
             raise BusinessError(409, "INVALID_SOURCE_PATH", "文档的归档路径无效")
         return path
+
+    def archive_names(self, pattern: re.Pattern[str]) -> set[str]:
+        """列出匹配脚本受控命名规则的归档名，用于清理没有数据库记录的文件。"""
+        if not self._root.exists():
+            return set()
+        return {path.name for path in self._root.iterdir() if pattern.fullmatch(path.name)}
 
     def store_file(self, name: str, stream: BinaryIO, source_type: SourceType) -> None:
         """校验文件签名与真实大小，失败时移除已写入的部分。"""

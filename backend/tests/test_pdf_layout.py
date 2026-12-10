@@ -135,7 +135,7 @@ def test_wide_row_keeps_column_semantics_and_identity() -> None:
 def test_actual_model_citation_alias_uses_same_allowlist() -> None:
     fragments: list[str] = []
     stream = CitationStream([{"chunk_id": 42}], fragments.append)
-    for delta in ("表格[chu", "nk_id", ": 4", "2]", "[chunk_id:1]"):
+    for delta in ("表格[chu", "nk_id", ": 4", "2]", "与[chunk_id", "=42]", "[chunk_id=1]"):
         stream.feed(delta)
     stream.finish()
-    assert "".join(fragments) == "表格[chunk_42]〔引用未核实〕"
+    assert "".join(fragments) == "表格[chunk_42]与[chunk_42]〔引用未核实〕"

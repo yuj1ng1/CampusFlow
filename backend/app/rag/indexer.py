@@ -9,7 +9,12 @@ from typing import cast
 from qdrant_client.models import PointStruct
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+)
 
 from backend.app.core.errors import BusinessError
 from backend.app.core.llm_client import ModelClient
@@ -19,7 +24,7 @@ from backend.app.rag.chunker import Chunk, chunk_document
 from backend.app.rag.parser import DocumentParseError, SourceType, parse_document
 from backend.app.rag.retriever import BM25Index, retrieval_text
 from backend.app.rag.storage import DocumentStorage
-from backend.app.rag.vector_index import VectorIndex
+from backend.app.rag.vector_index import VectorIndex, Visibility
 
 logger = logging.getLogger(__name__)
 _BATCH_SIZE = 32
@@ -231,7 +236,7 @@ class DocumentIndexer:
         finally:
             await self._sparse.invalidate()
 
-    async def prepare_reindex(self, doc_id: int) -> KbDocument:
+    async def prepare_reindex(self, doc_id: int, *, visibility: Visibility | None = None) -> KbDocument:
         """重新接收已有文档，成功提交后再允许调用方调度重建。"""
         try:
             async with (
@@ -243,6 +248,9 @@ class DocumentIndexer:
                     raise BusinessError(404, "DOCUMENT_NOT_FOUND", "文档不存在")
                 if document.error_message == _DELETE_PENDING:
                     raise BusinessError(409, "DELETE_PENDING", _DELETE_PENDING)
+                # 可见性和 pending 同步提交，精排只从就绪文档读取，避免旧向量载荷继续生效。
+                if visibility is not None:
+                    document.visibility = visibility
                 document.status = "pending"
                 document.error_message = None
                 document.chunk_count = 0

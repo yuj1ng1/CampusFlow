@@ -1,6 +1,7 @@
 """在 MySQL 授权范围内融合中文关键词召回、向量召回与精排。"""
 
 import asyncio
+import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Literal
@@ -23,6 +24,8 @@ _RRF_LIMIT = 15
 _RRF_K = 60
 _RERANK_LIMIT = 5
 _SNIPPET_LENGTH = 240
+_SCHOOL_AWARD = re.compile(r"校(?:级)?综合(?:[一二三]等)?奖学金")
+_SCHOOL_AWARD_SOURCE = "本科生奖学金评定办法（2024手册节选）.pdf"
 
 
 def allowed_visibilities(user_role: UserRole) -> tuple[Visibility, ...]:
@@ -36,6 +39,23 @@ def allowed_visibilities(user_role: UserRole) -> tuple[Visibility, ...]:
 
 def _ready_documents(user_role: UserRole) -> ColumnElement[bool]:
     return (KbDocument.status == "ready") & KbDocument.visibility.in_(allowed_visibilities(user_role))
+
+
+def _scoped_document_ids(query: str, documents: dict[int, str]) -> list[int]:
+    """校级综合奖学金的单项查询使用独立条款；跨制度和其他年度照常召回。"""
+    normalized = "".join(query.split())
+    years = set(re.findall(r"\d{4}(?=学?年|[-–—])", normalized))
+    specific_award = _SCHOOL_AWARD.search(normalized) or "本科生奖学金评定办法" in normalized
+    if (
+        not specific_award
+        or any(term in normalized for term in ("国家", "对比", "比较", "区别", "历史", "旧版"))
+        or years - {"2024"}
+    ):
+        return list(documents)
+
+    # 节选与整本手册有相同条款，指定出处可稳定保留节选的页码。
+    matches = [doc_id for doc_id, title in documents.items() if title == _SCHOOL_AWARD_SOURCE]
+    return matches if len(matches) == 1 else list(documents)
 
 
 def retrieval_text(title: str, section: str | None, content: str) -> str:
@@ -192,8 +212,9 @@ class HybridRetriever:
             raise BusinessError(422, "INVALID_SEARCH_STRATEGY", "不支持该检索策略")
 
         async with self._sessions() as session:
-            ready = select(KbDocument.id).where(_ready_documents(user_role))
-            doc_ids = list(await session.scalars(ready))
+            ready = select(KbDocument.id, KbDocument.title).where(_ready_documents(user_role))
+            documents = dict((await session.execute(ready)).all())
+        doc_ids = _scoped_document_ids(query, documents) if strategy == "hybrid_rerank" else list(documents)
         if not doc_ids:
             return []
         (vector,) = await self._model.embed([query])
@@ -201,6 +222,8 @@ class HybridRetriever:
         sparse_ids = await self._sparse.search(query, user_role) if strategy == "hybrid_rerank" else []
         candidate_ids = [hit.chunk_id for hit in vector_hits] + sparse_ids
         candidates = await self._load_chunks(candidate_ids, user_role)
+        if len(doc_ids) < len(documents):
+            candidates = {chunk_id: pair for chunk_id, pair in candidates.items() if pair[0].doc_id in doc_ids}
         dense = []
         for hit in vector_hits:
             pair = candidates.get(hit.chunk_id)

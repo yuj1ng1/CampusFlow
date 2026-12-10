@@ -3,8 +3,8 @@
 import re
 from collections.abc import Callable
 
-_ANCHOR_PREFIXES = ("chunk_", "chunk_id:")
-_ANCHOR_PREFIX = r"chunk_|chunk_id:[ \t]*"
+_ANCHOR_PREFIXES = ("chunk_", "chunk_id:", "chunk_id=")
+_ANCHOR_PREFIX = r"chunk_|chunk_id[:=][ \t]*"
 _ANCHOR = re.compile(rf"\[({_ANCHOR_PREFIX})?(\d+)\]")
 _PARTIAL_ANCHOR = re.compile(rf"(?:{_ANCHOR_PREFIX})?\d*")
 
