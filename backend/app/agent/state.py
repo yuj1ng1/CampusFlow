@@ -1,7 +1,8 @@
 """定义单轮图状态和可供客户端展示的工具进度。"""
 
 import json
-from typing import Annotated, Any, TypedDict
+from datetime import datetime, timedelta, timezone
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
@@ -9,6 +10,7 @@ from langgraph.graph.message import add_messages
 from backend.app.db.models import SysUser, UserRole
 
 MAX_STEPS = 8
+_BEIJING = timezone(timedelta(hours=8))
 
 
 class AgentState(TypedDict):
@@ -20,6 +22,7 @@ class AgentState(TypedDict):
     user_role: UserRole
     user_student_no: str | None
     query: str
+    intent_decision: NotRequired[dict | None]
     plan: list[str]
     messages: Annotated[list[AnyMessage], add_messages]
     retrieved_chunks: list[dict]
@@ -54,6 +57,7 @@ def new_turn(
         "user_role": user.role,
         "user_student_no": user.student_no,
         "query": query,
+        "intent_decision": None,
         "messages": [{"role": "user", "content": query, "id": turn_id}],
         "plan": [],
         "retrieved_chunks": [],
@@ -71,8 +75,27 @@ def new_turn(
         "sql_retries": 0,
         "followups": [],
         "answer": "",
-        "route": "planner",
+        "route": "intent_router",
     }
+
+
+def question_context(state: AgentState) -> dict:
+    """从会话读取可信身份和本轮原问，日期统一按北京时间解释。"""
+    return {
+        "当前登录角色": state["user_role"],
+        "绑定学号": state["user_student_no"],
+        "当前日期（北京时间）": datetime.now(_BEIJING).date().isoformat(),
+        "本轮问题": state["query"],
+    }
+
+
+def recent_messages(state: AgentState) -> list[dict]:
+    """仅复用最近的用户和助手消息，避免本轮输入在历史中重复出现。"""
+    return [
+        {"role": "user" if msg.type == "human" else "assistant", "content": msg.content}
+        for msg in state["messages"][-12:]
+        if msg.type in {"human", "ai"} and msg.id != state["turn_id"]
+    ]
 
 
 def as_text(value: Any) -> str:

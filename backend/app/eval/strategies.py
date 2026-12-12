@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from backend.app.agent.checkpoint import thread_config
 from backend.app.agent.graph import Workflow
 from backend.app.agent.mcp_client import MCPClient
+from backend.app.agent.router import IntentDecision
 from backend.app.agent.state import AgentState, new_turn
 from backend.app.agent.tracer import Span, redact
 from backend.app.core.config import Settings
@@ -33,6 +34,8 @@ class AgentObservation(Observation):
     tool_steps: int = 0
     outcome: str = ""
     usage_by_node: dict[str, dict[str, int]] = field(default_factory=dict)
+    predicted_intent: str | None = None
+    rewritten_query: str | None = None
 
 
 class EvaluationTrace:
@@ -51,10 +54,7 @@ class EvaluationTrace:
         """仅对确实调用模型的节点检查用量，缺失时整轮不进入 Token 均值。"""
         span = Span()
         yield span
-        uses_model = name in {"planner", "context_compressor"} or (
-            name == "synthesizer" and state["outcome"] not in {"denied", "error"}
-        )
-        if not uses_model:
+        if not span.model_called:
             return
         usage = self.usage_by_node.setdefault(
             name,
@@ -178,6 +178,10 @@ async def answer_case(
         result.tool_steps = state["step_count"]
         result.outcome = state["outcome"]
         result.usage_by_node = tracer.usage_by_node
+        if decision := state.get("intent_decision"):
+            summary = IntentDecision.model_validate(decision).summary()
+            result.predicted_intent = summary["intent"]
+            result.rewritten_query = summary["rewritten_query"]
         result.evidence = state.get("academic_evidence", [])
         result.answer = state["answer"]
         if snap.interrupts:

@@ -121,8 +121,13 @@ def app_with_model(
             messages,
             *,
             tools=None,
+            response_format=None,
         ):
-            return await model.chat(messages, tools=tools)
+            return await model.chat(
+                messages,
+                tools=tools,
+                response_format=response_format,
+            )
 
         async def stream(
             self,
@@ -579,7 +584,9 @@ def test_real_cross_document_retrieval_citations_and_compact_observations(
         ]
         assert all(set(data) == {"step", "tool", "args"} for data in starts)
         assert any(
-            name == "reflect" and "候选援引：本科生奖学金评定办法" in data["reason"]
+            name == "reflect"
+            and "候选援引：附件二" in data["reason"]
+            and "所依据的主文" in data["reason"]
             for name, data in stream
         )
         ends = [data for name, data in stream if name == "tool_end"]

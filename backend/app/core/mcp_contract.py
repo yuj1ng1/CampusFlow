@@ -17,6 +17,13 @@ SQL = "query_student_academic_sql"
 WEB = "fetch_university_notice"
 TICKET = "submit_approval_ticket"
 StudentNo = Annotated[str, Field(min_length=1, max_length=32)]
+DocCategory = Literal[
+    "scholarship", "comprehensive_eval", "competition", "academic_status",
+    "course_exam", "degree", "major_transfer", "postgrad_recommend",
+    "calendar", "workflow", "financial_aid", "teaching_ops", "general",
+]
+AwardScope = Literal["school_comprehensive", "national", "national_inspirational", "general"]
+PolicyYear = Annotated[int, Field(ge=1900, le=2099)]
 TicketType = Literal["scholarship", "credit_recognition", "retake_waiver", "other"]
 
 
@@ -30,12 +37,23 @@ class StrictInput(BaseModel):
     )
 
 
+class SearchFilters(StrictInput):
+    """仅描述检索偏好，身份、可见性和就绪状态均由服务端独立决定。"""
+
+    category: DocCategory | None = None
+    award_scope: AwardScope | None = None
+    year: PolicyYear | None = None
+    include_historical: bool = False
+    prefer_standalone: bool = True
+
+
 class SearchInput(StrictInput):
     """按当前身份检索制度，返回有来源的混合精排结果。"""
 
     query: Annotated[str, Field(min_length=1, max_length=4000)]
     top_k: Annotated[int, Field(ge=1, le=5)] = 5
     user_role: UserRole
+    filters: SearchFilters | None = None
 
 
 class SqlInput(StrictInput):

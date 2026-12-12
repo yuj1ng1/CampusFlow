@@ -4,12 +4,14 @@ import asyncio
 import json
 from collections import deque
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
+from backend.app.agent import state as agent_state
 from backend.app.agent.checkpoint import thread_config
 from backend.app.agent.citations import CitationStream
 from backend.app.agent.compressor import compress, needs_compression, visible_text
@@ -29,11 +31,27 @@ STUDENT = SysUser(
 )
 
 
+def router_output(question: str, **overrides) -> dict:
+    """构造严格的路由响应，允许用例覆盖意图、槽位或澄清标记。"""
+    return {
+        "intent": "policy_qa",
+        "confidence": 0.9,
+        "rewritten_query": question,
+        "sub_queries": [],
+        "slots": {},
+        "needs_clarification": False,
+        "clarification_question": None,
+        **overrides,
+    }
+
+
 class ScriptedModel:
     """仅供测试指定工具序列，记录调用内容以复核多轮上下文与驳回意见。"""
 
-    def __init__(self, actions=()):
+    def __init__(self, actions=(), *, decisions=()):
         self.actions = deque(actions)
+        self.decisions = deque(decisions)
+        self.router_inputs = []
         self.inputs = []
         self.stream_inputs = []
         self.compressions = []
@@ -43,10 +61,19 @@ class ScriptedModel:
         messages,
         *,
         tools=None,
+        response_format=None,
     ):
         usage = {"prompt_tokens": 7, "completion_tokens": 2}
         calls, content = [], ""
-        if tools:
+        if response_format:
+            assert response_format == {"type": "json_object"} and not tools
+            self.router_inputs.append(messages)
+            question = json.loads(messages[-1]["content"])["本轮问题"]
+            decision = self.decisions.popleft() if self.decisions else router_output(question)
+            if isinstance(decision, Exception):
+                raise decision
+            content = decision if isinstance(decision, str) else json.dumps(decision)
+        elif tools:
             self.inputs.append(messages)
             action = self.actions.popleft() if self.actions else None
             if action:
@@ -211,6 +238,42 @@ def test_planner_receives_coverage_and_aggregate_guidance() -> None:
     assert "verified = 1" in prompt
     assert "COALESCE(SUM(recognized_credits), 0)" in prompt
     assert "预审单使用 SQL 返回的合计" in prompt
+
+
+def test_spoken_holiday_question_searches_calendar_and_supplies_beijing_date(monkeypatch) -> None:
+    utc_after_beijing_midnight = datetime(2026, 12, 31, 16, 30, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        agent_state,
+        "datetime",
+        SimpleNamespace(now=lambda tz: utc_after_beijing_midnight.astimezone(tz)),
+    )
+    source = _chunk(30, "学年校历.md", "寒假日期按本学年校历安排。")
+    model = ScriptedModel(
+        decisions=[router_output("今年几号放假？校历寒假、暑假日期", slots={"category": "calendar"})]
+    )
+    tools = FixtureTools([{"items": [source]}])
+
+    events, state = run_graph(model, tools, "今年几号放假")
+
+    assert len(model.inputs) == 1 and state["step_count"] == 1
+    assert [name for name, _ in tools.calls] == [SEARCH]
+    assert tools.calls[0][1]["filters"]["category"] == "calendar"
+    query = tools.calls[0][1]["query"]
+    assert all(term in query for term in ("校历", "寒假", "暑假", "今年几号放假"))
+    for call in (model.router_inputs[0], model.inputs[0], model.stream_inputs[0]):
+        context_payload = json.loads(call[-1]["content"])
+        assert context_payload["当前日期（北京时间）"] == "2027-01-01"
+    assert "[chunk_30]" in "".join(data["delta"] for event, data in events if event == "token")
+
+
+def test_calendar_question_with_explicit_notice_link_keeps_web_planning() -> None:
+    url = "https://school.example.edu/notice"
+    model = ScriptedModel([(WEB, {"url": url})])
+    tools = FixtureTools([{"url": url, "title": "校历公告", "text": "开学时间见公告。"}])
+
+    run_graph(model, tools, f"请查 {url} 这个放假通知的日期")
+
+    assert tools.calls == [(WEB, {"url": url})]
 
 
 def test_multihop_planner_keeps_query_order_and_each_exact_source_once() -> None:

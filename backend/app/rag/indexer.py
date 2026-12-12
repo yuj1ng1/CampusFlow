@@ -21,6 +21,7 @@ from backend.app.core.llm_client import ModelClient
 from backend.app.db.locks import database_lock
 from backend.app.db.models import KbChunk, KbDocument
 from backend.app.rag.chunker import Chunk, chunk_document
+from backend.app.rag.metadata import DocMetadata, infer_metadata
 from backend.app.rag.parser import DocumentParseError, SourceType, parse_document
 from backend.app.rag.retriever import BM25Index, retrieval_text
 from backend.app.rag.storage import DocumentStorage
@@ -126,6 +127,7 @@ class DocumentIndexer:
         session: AsyncSession,
         document: KbDocument,
         chunks: list[Chunk],
+        metadata: DocMetadata,
     ) -> None:
         inputs = [
             retrieval_text(document.title, chunk.section_title, chunk.content) for chunk in chunks
@@ -165,6 +167,7 @@ class DocumentIndexer:
                     id=row.vector_point_id,
                     vector=vector,
                     payload={
+                        **metadata.model_dump(),
                         "chunk_id": row.id,
                         "doc_id": document.id,
                         "doc_title": document.title,
@@ -211,8 +214,18 @@ class DocumentIndexer:
                         raise DocumentParseError("文档没有可索引的切块")
 
                     step = "写入知识库索引"
+                    metadata = infer_metadata(
+                        document.title,
+                        chunks[0].section_title,
+                        chunks[0].content,
+                    )
                     for start in range(0, len(chunks), _BATCH_SIZE):
-                        await self._write_batch(session, document, chunks[start:start + _BATCH_SIZE])
+                        await self._write_batch(
+                            session,
+                            document,
+                            chunks[start:start + _BATCH_SIZE],
+                            metadata,
+                        )
                     document.status = "ready"
                     document.chunk_count = len(chunks)
                 except Exception as exc:

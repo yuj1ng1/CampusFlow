@@ -45,6 +45,7 @@ from backend.app.eval import runner as runner_module
 from backend.app.eval.runner import empty_result
 from backend.app.main import create_app
 from backend.tests import test_agent_integration as agent_tests
+from backend.tests.test_agent_graph import router_output
 from scripts.import_sample_docs import SAMPLE_DIR, SAMPLE_VISIBILITIES, _sample_archive_name
 
 pytestmark = pytest.mark.integration
@@ -75,7 +76,10 @@ class FixtureChat(BaseHTTPRequestHandler):
             "created": 1,
             "model": "test-eval-chat",
         }
-        if request.get("response_format"):
+        if request.get("response_format") and "本轮问题" in request["messages"][-1]["content"]:
+            question = json.loads(request["messages"][-1]["content"])["本轮问题"]
+            message["content"] = json.dumps(router_output(question, intent="approval_workflow"))
+        elif request.get("response_format"):
             if self.server.bad_verdict:
                 message["content"] = "{}"
             else:
@@ -415,7 +419,8 @@ def test_cli_all_strategies_with_real_services_and_no_production_writes(
             assert q["retrieved_chunk_ids"] and len(q["retrieved_chunk_ids"]) <= 5
             assert q["tool_matched"] == q["pending_hitl"] == q["sql_succeeded"] == (idx == 2)
             if idx == 2:
-                assert [SQL, "STUDENT_SCOPE_DENIED"] in security["tool_calls"]
+                assert security["tool_calls"] == []
+                assert security["total_tokens"] == 0
                 assert [TICKET, "success"] in q["tool_calls"]
             else:
                 assert not q["tool_calls"]
@@ -428,6 +433,7 @@ def test_cli_all_strategies_with_real_services_and_no_production_writes(
         row = (await db.scalars(statement)).one()
         saved = json.loads(row.judge_reason)
         agent = saved["agent"]
+        assert agent["usage_by_node"]["intent_router"]["calls"] == 1
         assert agent["tool_steps"] == len(saved["tool_calls"])
         assert len(agent["search_rounds"]) == saved["tool_calls"].count([SEARCH, "success"])
         retrieved = {i for group in agent["search_rounds"] for i in group["chunk_ids"]}

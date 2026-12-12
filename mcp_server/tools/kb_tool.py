@@ -12,5 +12,6 @@ async def search_policy_kb(args: SearchInput, retriever: HybridRetriever) -> dic
         args.query,
         args.user_role,
         top_k=args.top_k,
+        filters=args.filters,
     )
     return {"items": [hit.model_dump() for hit in hits]}

@@ -15,9 +15,15 @@ from langgraph.types import interrupt
 from backend.app.agent import compressor
 from backend.app.agent.citations import CitationStream
 from backend.app.agent.mcp_client import MCPClient
-from backend.app.agent.planning import choose_tool, citation_items, context, reference_gap
+from backend.app.agent.planning import (
+    choose_tool,
+    citation_items,
+    context,
+    reference_gap,
+)
+from backend.app.agent.router import direct_answer, public_plan, route_intent
 from backend.app.agent.state import MAX_STEPS, AgentState, as_text
-from backend.app.agent.tracer import Span, Tracer, redact
+from backend.app.agent.tracer import Span, Tracer, redact, redact_question
 from backend.app.core.errors import BusinessError
 from backend.app.core.llm_client import ModelClient
 from backend.app.core.mcp_contract import SEARCH, SQL, TICKET, WEB
@@ -55,10 +61,13 @@ def _summarize_args(name: str, args: dict) -> dict:
         SQL: ("sql",),
         TICKET: ("student_no", "ticket_type"),
     }
-    return {
-        key: args[key] if type(args[key]) is int else redact(str(args[key]))
+    summary = {
+        key: args[key] if type(args[key]) is int else redact_question(str(args[key]))
         for key in allowed.get(name, ()) if key in args
     }
+    if name == SEARCH and args.get("filters"):
+        summary["filters"] = args["filters"]
+    return summary
 
 
 class Workflow:
@@ -78,6 +87,7 @@ class Workflow:
         """显式注册允许的节点与边；重建此图可接着执行已落盘的 interrupt。"""
         graph = StateGraph(AgentState)
         nodes = {
+            "intent_router": (self.intent_router, ["planner", "synthesizer"]),
             "planner": (self.planner, ["tool_executor", "synthesizer"]),
             "tool_executor": (self.execute, ["context_compressor", "reflector"]),
             "context_compressor": (self.compress, ["reflector"]),
@@ -95,7 +105,7 @@ class Workflow:
                 )
             else:
                 graph.add_edge(name, END)
-        graph.add_edge(START, "planner")
+        graph.add_edge(START, "intent_router")
         return graph.compile(checkpointer=saver)
 
     def _traced(
@@ -115,6 +125,28 @@ class Workflow:
 
         return run
 
+    async def intent_router(
+        self,
+        state: AgentState,
+        span: Span,
+    ) -> dict:
+        """仅从新轮次入口进入，工具反思和人工断点恢复不会重新分类。"""
+        decision = await route_intent(
+            self.model,
+            state,
+            span,
+        )
+        span.inputs = {"role": state["user_role"]}
+        span.outputs = decision.summary()
+        steps = public_plan(decision, span.outputs)
+        _emit("plan", steps=steps)
+        return {
+            "intent_decision": decision.model_dump(),
+            "plan": steps,
+            "outcome": "denied" if decision.intent == "out_of_scope_or_unsafe" else "",
+            "route": "synthesizer" if decision.direct else "planner",
+        }
+
     async def planner(
         self,
         state: AgentState,
@@ -128,7 +160,7 @@ class Workflow:
         )
         steps = [_LABELS[call["name"]], "核对证据并汇总"] if call else ["整理回答和依据"]
         _emit("plan", steps=steps)
-        span.inputs = {"question": redact(state["query"])}
+        span.inputs = {"question": redact_question(state["query"])}
         span.outputs = {"steps": steps}
         return {
             "plan": steps,
@@ -247,7 +279,7 @@ class Workflow:
                 update["academic_evidence"] = [
                     *academic,
                     {
-                        "sql": span.inputs["sql"],
+                        "sql": redact(args["sql"]),
                         "columns": data["columns"],
                         "row_count": len(rows),
                         "sample": rows[:5],
@@ -323,7 +355,6 @@ class Workflow:
                 reference_gap(
                     state["retrieved_chunks"],
                     state["followups"],
-                    state["query"],
                 )
                 if call["name"] == SEARCH
                 else None
@@ -372,7 +403,9 @@ class Workflow:
             _emit("token", delta=delta)
 
         decision = state["hitl_decision"]
-        if state["outcome"] in {"denied", "error"}:
+        if reply := direct_answer(state):
+            emit(reply)
+        elif state["outcome"] in {"denied", "error"}:
             emit(state["feedback"])
         elif decision and decision["action"] == "approve":
             emit(

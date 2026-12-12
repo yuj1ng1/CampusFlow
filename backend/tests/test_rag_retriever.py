@@ -3,8 +3,9 @@
 import pytest
 
 from backend.app.core.errors import BusinessError
+from backend.app.core.mcp_contract import SearchFilters
+from backend.app.rag.metadata import candidate_ids, infer_metadata
 from backend.app.rag.retriever import (
-    _scoped_document_ids,
     _SparseSnapshot,
     allowed_visibilities,
     reciprocal_rank_fusion,
@@ -40,15 +41,16 @@ def test_unknown_role_is_rejected_before_retrieval() -> None:
 
 
 def test_school_award_uses_authorized_excerpt_with_scope_preserving_fallback() -> None:
-    full_handbook = {11: "福建理工大学学生手册（2024学生版，校内资料）.pdf"}
+    full_handbook = {11: infer_metadata("某高校学生手册（2024学生版）.pdf")}
     documents = {
         **full_handbook,
-        12: "本科生奖学金评定办法（2024手册节选）.pdf",
-        13: "本科生国家奖学金评审办法.pdf",
+        12: infer_metadata("本科生奖学金评定办法（2024手册节选）.pdf"),
+        13: infer_metadata("本科生国家奖学金评审办法.pdf"),
     }
 
-    assert _scoped_document_ids("校级综合二等奖学金的基本条件", documents) == [12]
-    assert _scoped_document_ids("本科生奖学金评定办法的适用对象", documents) == [12]
-    assert _scoped_document_ids("校综合一等奖学金与国家奖学金有什么区别", documents) == [11, 12, 13]
-    assert _scoped_document_ids("2026学年校综合一等奖学金的条件", documents) == [11, 12, 13]
-    assert _scoped_document_ids("校级综合一等奖学金的基本条件", full_handbook) == [11]
+    filters = SearchFilters(category="scholarship", award_scope="school_comprehensive")
+    assert candidate_ids(documents, filters) == [12]
+    assert candidate_ids(documents, SearchFilters(category="scholarship")) == [12, 13]
+    assert candidate_ids(documents, SearchFilters(prefer_standalone=False)) == [11, 12, 13]
+    assert not candidate_ids(documents, filters.model_copy(update={"year": 2026}))
+    assert not candidate_ids(full_handbook, filters)

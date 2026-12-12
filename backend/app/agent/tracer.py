@@ -31,6 +31,12 @@ def redact(value: str) -> str:
     return _SECRET.sub("[已脱敏]", value)[:512]
 
 
+def redact_question(value: str) -> str:
+    """审计与进度摘要不保留网址中的私有参数、学号和长数字标识。"""
+    value = re.sub(r"https?://[^\s，。！？、]+", "[链接]", value, flags=re.IGNORECASE)
+    return redact(re.sub(r"(?<!\d)\d{6,}(?!\d)", "[已脱敏]", value))
+
+
 @dataclass
 class Span:
     """记录公开步骤类型、摘要和厂商实际报告的用量。"""
@@ -42,9 +48,11 @@ class Span:
     error: str | None = None
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    model_called: bool = False
 
     def use(self, usage: Any) -> None:
         """兼容 SDK usage 和流式汇总结构。"""
+        self.model_called = True
         if usage:
             values = usage if isinstance(usage, dict) else usage.model_dump()
             self.prompt_tokens += int(values.get("prompt_tokens") or 0)

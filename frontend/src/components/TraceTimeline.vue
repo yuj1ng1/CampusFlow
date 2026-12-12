@@ -28,6 +28,7 @@ const props = withDefaults(
 )
 
 const nodes: Record<string, string> = {
+  intent_router: '意图识别与问题改写',
   planner: '任务规划',
   tool_executor: '工具执行',
   context_compressor: '压缩工具上下文',
@@ -49,6 +50,9 @@ const liveRows = computed<LiveRow[]>(() =>
   props.events.map((event) => {
     switch (event.type) {
       case 'plan':
+        if (event.data.steps[0]?.startsWith('意图识别 · ')) {
+          return { title: nodes.intent_router, icon: Aim, detail: event.data.steps.join(' → ') }
+        }
         return { title: '任务规划', icon: Aim, detail: event.data.steps.join(' → ') }
       case 'tool_start':
         return {
@@ -161,6 +165,12 @@ const showLive = computed(() => props.active || (!groups.value.length && liveRow
                 <span :style="{ left: left + '%', width: width + '%' }" />
               </div>
               <p v-if="step.error_detail" class="quiet wrap">{{ step.error_detail }}</p>
+              <p
+                v-if="step.node_name === 'intent_router' && step.output_summary"
+                class="quiet wrap"
+              >
+                {{ step.output_summary.intent }} · {{ step.output_summary.rewritten_query }}
+              </p>
               <details class="trace-details">
                 <summary>节点摘要与 Token</summary>
                 <p class="quiet">

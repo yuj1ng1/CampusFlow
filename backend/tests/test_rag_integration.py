@@ -231,6 +231,7 @@ def test_kb_real_write_preview_retrieve_reindex_and_delete(kb_compose: KbWorkspa
     payloads = [point["payload"] for point in kb.points(doc_id)]
     assert {payload["chunk_id"] for payload in payloads} == {chunk["chunk_id"] for chunk in chunks}
     for payload in payloads:
+        assert {"category", "doc_kind", "effective_year", "is_historical", "award_scope"} <= payload.keys()
         assert payload["doc_id"] == doc_id and payload["doc_title"] == title
         assert payload["visibility"] == "public" and payload["block_type"] == "text"
         assert payload["page_no"] is None and "section_title" in payload
