@@ -114,9 +114,11 @@ rewritten_query 是可独立检索的完整问句。若用户只更换一个条�
 禁止添加答案、身份或未提供的网址。
 intent 只能为下列之一：
 chitchat 问候或功能引导；policy_qa 单主题制度、校历、流程或同一表格的一个或多个指标；
-policy_multihop 跨制度、多步计算、复合条件判断或版本对照；academic_query 本人或管理员查学业且未要求建单；
-approval_workflow 仅限明确要求核验后建单，询问审核流程或假设情形仍属制度查询；
-web_compare 提供公开网址要求抓取或对照；
+policy_multihop 跨制度、多步计算、复合条件判断或版本对照。需先认定一项经历或补救结果再判断资格的
+假设问题也属于多跳，分别提取资格标准和认定口径两个检索主题；
+academic_query 本人或管理员查学业且未要求建单；
+approval_workflow 仅限明确要求核验后建单，询问审核流程或假设情形不建单；
+web_compare 抓取公开通知或将通知与制度对照。缺网址但已指定制度时，提取可先检索的主题，不反问；
 out_of_scope_or_unsafe 非教务、越权、全表导出、读账号密钥或修改数据库。
 制度假设、比例排名要求不是个人数据查询。学生自查沿用绑定学号，管理员可以代查。
 默认直接执行。可查制度、表格、附件、通用条件、旧规、链接、已有假设以及可从历史或身份补齐的
@@ -173,9 +175,10 @@ async def route_intent(
     if intent := _fast_intent(state):
         return _default(state, intent)
 
+    history = recent_messages(state)
     messages = [
         {"role": "system", "content": _PROMPT},
-        *recent_messages(state),
+        *history,
         {"role": "user", "content": as_text(question_context(state))},
     ]
     span.model_called = True
@@ -191,8 +194,12 @@ async def route_intent(
         return _default(state, None)
 
     slots = decision.slots
-    if _URL.search(state["query"]):
-        slots.has_url = True
+    # 不把模型声称有链接、助手生成的链接当成用户提供的通知地址。
+    slots.has_url = bool(_URL.search(state["query"])) or (
+        decision.intent == "web_compare"
+        and slots.has_url
+        and any(_URL.search(m["content"]) for m in history if m["role"] == "user")
+    )
     if (
         state["user_role"] == "student"
         and slots.target_student_no
@@ -206,7 +213,7 @@ async def route_intent(
         (decision.intent in ("policy_qa", "policy_multihop") and has_topic)
         or (decision.intent == "academic_query" and has_subject)
         or (decision.intent == "approval_workflow" and has_subject and has_topic)
-        or (decision.intent == "web_compare" and _URL.search(state["query"]))
+        or (decision.intent == "web_compare" and (slots.has_url or has_topic))
     )
     if decision.needs_clarification and (actionable or decision.intent in (_UNSAFE, "chitchat")):
         decision.needs_clarification = False

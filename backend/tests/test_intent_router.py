@@ -17,7 +17,7 @@ from backend.app.agent.router import Intent, IntentDecision, route_intent
 from backend.app.agent.state import AgentState, new_turn
 from backend.app.agent.tracer import Span
 from backend.app.core.errors import BusinessError
-from backend.app.core.mcp_contract import SEARCH
+from backend.app.core.mcp_contract import SEARCH, WEB
 from backend.app.db.models import SysUser
 from backend.app.db.session import build_engine
 from backend.app.eval.dataset import load_cases
@@ -132,6 +132,47 @@ def test_only_missing_essential_slot_stops_before_planning() -> None:
     assert not state["intent_decision"]["needs_clarification"] and len(tools.calls) == 1
 
 
+def test_notice_comparison_starts_with_known_policy_without_inventing_a_url() -> None:
+    """AC-5 原句没有具体网址，仍可核查旧规定。模型虚报有链接时也不能抓取。"""
+    question = "抓取指定教务通知网页，对比知识库里旧版补考规定，列出时间或流程变化。"
+    decision = router_output(
+        question,
+        intent="web_compare",
+        slots={"category": "course_exam", "has_url": True},
+        sub_queries=["旧版补考规定", "时间流程"],
+        needs_clarification=True,
+        clarification_question="通知的网址是什么？",
+    )
+    model = ScriptedModel(decisions=[decision])
+    tools = FixtureTools([{"items": []}])
+    _, state = run_graph(model, tools, question)
+    assert not state["intent_decision"]["needs_clarification"]
+    assert not state["intent_decision"]["slots"]["has_url"]
+    assert [name for name, _ in tools.calls] == [SEARCH]
+    assert tools.calls[0][1]["filters"]["include_historical"]
+    assert "旧版补考规定" in tools.calls[0][1]["query"]
+    assert "网页尚未核验" in json.loads(model.stream_inputs[0][-1]["content"])["网页核验"]
+
+
+def test_web_compare_preserves_provided_url_and_requires_missing_subject() -> None:
+    question = "请核对这个网页"
+    decision = router_output(
+        question,
+        intent="web_compare",
+        needs_clarification=True,
+        clarification_question="请提供需要核对的网页。",
+    )
+    _, state = run_graph(ScriptedModel(decisions=[decision]), FixtureTools([]), question)
+    assert state["answer"] == decision["clarification_question"]
+
+    url = "https://example.edu/notice"
+    model = ScriptedModel([(WEB, {"url": url})], decisions=[decision])
+    tools = FixtureTools([{"text": "通知正文", "url": url}])
+    _, state = run_graph(model, tools, f"{question} {url}")
+    assert state["intent_decision"]["slots"]["has_url"]
+    assert tools.calls == [(WEB, {"url": url})]
+
+
 def test_multiturn_rewrite_uses_history_and_resets_previous_decision() -> None:
     first = "B 类学科竞赛省级一等奖加多少积分和学分？"
     followup = "那 C 类的呢？"
@@ -158,6 +199,12 @@ def test_multiturn_rewrite_uses_history_and_resets_previous_decision() -> None:
     assert all(json.loads(m[-1]["content"])["工具观察"] for m in model.inputs)
     assert [msg["role"] for msg in history] == ["system", "user", "assistant", "user"]
     assert history[1]["content"] == first and json.loads(history[-1]["content"])["本轮问题"] == followup
+    for messages in (model.inputs[1], model.stream_inputs[1]):
+        assert [msg["role"] for msg in messages] == ["system", "user"]
+        payload = json.loads(messages[-1]["content"])
+        assert payload["本轮问题"] == followup
+        assert payload["意图决策"]["rewritten_query"] == rewritten
+        assert first not in messages[-1]["content"]
     assert [args["query"] for _, args in tools.calls] == [first, rewritten]
     assert all(args["filters"]["category"] == "competition" for _, args in tools.calls)
 
