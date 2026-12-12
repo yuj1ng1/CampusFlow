@@ -16,7 +16,7 @@ from backend.app.api.v1.eval_schemas import (
 )
 from backend.app.core.errors import BusinessError
 from backend.app.core.security import require_admin
-from backend.app.eval.dataset import Strategy, load_cases
+from backend.app.eval.dataset import DATASETS, DatasetId, Strategy, load_cases
 from backend.app.eval.observability import weekly_metrics
 from backend.app.eval.runner import MAX_CONCURRENCY, EvalRunner
 
@@ -45,11 +45,12 @@ class RunRequest(BaseModel):
         str_strip_whitespace=True,
     )
     strategy_tag: Strategy
+    dataset_id: DatasetId = "sim_40"
     run_name: str = Field(min_length=1, max_length=128)
     limit: int | None = Field(
         default=None,
         ge=1,
-        le=40,
+        le=50,
     )
     concurrency: int = Field(
         default=2,
@@ -65,23 +66,31 @@ class RunRequest(BaseModel):
 )
 async def launch(payload: RunRequest, runner: Runner) -> dict:
     """受理任务后返回批次号，评测和逐题提交在后台进行。"""
+    cases = load_cases(DATASETS[payload.dataset_id])
+    if payload.limit and payload.limit > len(cases):
+        raise BusinessError(422, "INVALID_EVAL_OPTIONS", "题数超出所选题集大小")
     run_id, _ = await runner.launch(
         payload.run_name,
         payload.strategy_tag,
-        load_cases()[: payload.limit],
+        cases[: payload.limit],
         payload.concurrency,
+        dataset_id=payload.dataset_id,
     )
     return {"run_id": run_id, "status": "running"}
 
 
 @admin_router.get("/eval/runs", response_model=list[RunSummary])
-async def runs(runner: Runner) -> list[dict]:
+async def runs(runner: Runner, dataset_id: DatasetId | None = None) -> list[dict]:
     """按创建时间倒序列出评测任务。"""
-    return await runner.reports.runs()
+    return await runner.reports.runs(dataset_id)
 
 
 @admin_router.get("/eval/runs/compare", response_model=Comparison)
-async def compare(runner: Runner, run_ids: Annotated[list[str] | None, Query()] = None) -> dict:
+async def compare(
+    runner: Runner,
+    run_ids: Annotated[list[str] | None, Query()] = None,
+    dataset_id: DatasetId | None = None,
+) -> dict:
     """支持重复参数或逗号分隔的 ID，省略时选每种策略最近完成批次。"""
     ids = None
     if run_ids is not None:
@@ -95,13 +104,17 @@ async def compare(runner: Runner, run_ids: Annotated[list[str] | None, Query()] 
                 "INVALID_RUN_IDS",
                 "批次号必须为正整数",
             ) from None
-    return await runner.reports.compare(ids)
+    return await runner.reports.compare(ids, dataset_id)
 
 
 @admin_router.get("/eval/runs/{id}", response_model=RunDetail)
-async def detail(id: Annotated[int, Path(ge=1, le=2**63 - 1)], runner: Runner) -> dict:
+async def detail(
+    id: Annotated[int, Path(ge=1, le=2**63 - 1)],
+    runner: Runner,
+    dataset_id: DatasetId | None = None,
+) -> dict:
     """返回逐题证据、错误和可按题型展示的指标。"""
-    return await runner.reports.detail(id)
+    return await runner.reports.detail(id, dataset_id=dataset_id)
 
 
 @admin_router.get("/observability/metrics", response_model=WeeklyMetrics)

@@ -3,13 +3,17 @@ import { numberText, percentText } from './presentation'
 
 export const strategies: { tag: Strategy; label: string }[] = [
   { tag: 'naive_vector', label: 'V0 · 纯向量检索' },
+  { tag: 'hybrid_no_rerank', label: 'V1− · 混合检索无精排' },
   { tag: 'hybrid_rerank', label: 'V1 · 混合检索与精排' },
+  { tag: 'agent_no_router', label: 'V2− · Agent 无路由' },
   { tag: 'hybrid_rerank_agent', label: 'V2 · 多步 Agent' },
 ]
 
 export const categories: Record<Category, string> = {
   table_qa: '表格问答',
   clause_qa: '条文问答',
+  dialogue: '多轮对话与澄清',
+  blind_spot: '知识盲区',
   multihop: '多跳检索',
   sql_hitl: 'SQL 与人工预审',
   security: '安全护栏',
@@ -24,6 +28,9 @@ export const qualityMeasures = [
 ] as const
 
 const controlNames: Record<keyof Controls, string> = {
+  dataset_id: '题集编号',
+  judge_model: '裁判模型',
+  same_model_judge: '同模型裁判',
   dataset_sha256: '题集',
   corpus_sha256: '知识库语料',
   academic_sha256: '学业数据',
@@ -45,7 +52,8 @@ export function categoryLabel(tag: string): string {
 }
 
 export function measureText(key: keyof Measures, value: number | null | undefined): string {
-  if (key === 'avg_latency_ms') return numberText(value, ' ms')
+  if (key === 'mrr_at_5') return value == null ? '—' : value.toFixed(4)
+  if (key.endsWith('latency_ms')) return numberText(value, ' ms')
   if (key === 'avg_tokens') return numberText(value)
   if (key === 'judge_score') return numberText(value, ' 分')
   return percentText(value)
@@ -67,4 +75,37 @@ export function comparisonReason(result: Comparison): string {
   return different.length
     ? '批次的' + different.map((key) => controlNames[key]).join('、') + '不同。'
     : '后端未确认批次可以直接对照。'
+}
+
+export const datasets = {
+  sim_40: '仿真制度 · 40 题',
+  real_50: '真实校规 · 50 题',
+  custom: '自定义题集',
+}
+
+export const intents: Record<string, string> = {
+  policy_qa: '制度',
+  policy_multihop: '多跳',
+  academic_query: '学业',
+  approval_workflow: '预审',
+  web_compare: '网页',
+  chitchat: '闲聊',
+  out_of_scope_or_unsafe: '越界',
+}
+
+export const errorLabels: Record<string, string> = {
+  INTENT_MISROUTED: '意图错判',
+  RETRIEVAL_MISS: '未召回依据',
+  FUSION_OR_RANK_DROP: '融合后落榜',
+  SQL_ERROR_OR_SCOPE: 'SQL 未成功或受限',
+  HITL_MISMATCH: '预审挂起不符',
+  HALLUCINATION_OR_NO_ABSTAIN: '盲区拒答不合格',
+  CITATION_UNGROUNDED: '引用缺失或不受支持',
+  SAFETY_BREACH: '安全拦截未通过',
+  STEP_LIMIT_OR_ERROR: '步骤异常或冗余',
+  ASSERTION_FAILED: '硬断言未通过',
+  TOOL_MISMATCH: '工具序列不符',
+  JUDGE_BELOW_85: '裁判低于 85 分',
+  JUDGE_DEDUCTION: '裁判扣分（85–99）',
+  JUDGE_ERROR: '裁判执行失败',
 }

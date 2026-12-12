@@ -83,7 +83,12 @@ class Workflow:
         self.mcp = mcp
         self.tracer = tracer
 
-    def build(self, saver: BaseCheckpointSaver) -> CompiledStateGraph:
+    def build(
+        self,
+        saver: BaseCheckpointSaver,
+        *,
+        use_router: bool = True,
+    ) -> CompiledStateGraph:
         """显式注册允许的节点与边；重建此图可接着执行已落盘的 interrupt。"""
         graph = StateGraph(AgentState)
         nodes = {
@@ -105,7 +110,8 @@ class Workflow:
                 )
             else:
                 graph.add_edge(name, END)
-        graph.add_edge(START, "intent_router")
+        # 仅评测对照组从规划节点起步，生产新轮次及断点恢复沿用默认图。
+        graph.add_edge(START, "intent_router" if use_router else "planner")
         return graph.compile(checkpointer=saver)
 
     def _traced(

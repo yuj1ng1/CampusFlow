@@ -34,6 +34,7 @@ from backend.app.db.models import (
 )
 from backend.app.eval.baseline import BaselineIndex
 from backend.app.eval.dataset import EvalCase, Strategy
+from backend.app.eval.validation import validate_real_corpus
 from backend.app.eval.metrics import JUDGE_RUBRIC_VERSION, MEASURES, judge, score_case, summarize, top_five
 from backend.app.eval.reports import EvaluationReports, result_detail
 from backend.app.eval.strategies import AgentObservation, answer_case
@@ -53,6 +54,7 @@ def empty_result(
     ordinal: int,
     case: EvalCase,
     error: str | None = None,
+    dataset_id: str = "sim_40",
 ) -> EvalResult:
     """持久化待执行或失败的题目，空观测不生成任何分数。"""
     return EvalResult(
@@ -63,11 +65,16 @@ def empty_result(
         expected_answer=case.expected_answer,
         judge_reason=json.dumps(
             {
-                "version": 1,
+                "version": 2,
+                "dataset_id": dataset_id,
                 "ordinal": ordinal,
                 "case_status": "failed" if error else "queued",
                 "answer_observed": False,
                 "error_code": error,
+                "expected_intent": case.expected_intent,
+                "expect_hitl_pending": case.expect_hitl_pending,
+                "expect_abstention": case.expect_abstention,
+                "error_taxonomy": ["STEP_LIMIT_OR_ERROR"] if error else [],
                 "judge_reason": None,
             }
         ),
@@ -87,6 +94,7 @@ class EvalRunner:
         self.cfg = cfg
         self.sessions = sessions
         self.rag = replace(rag, model=rag.model.for_evaluation())
+        self.judge_model = self.rag.model.for_judge(cfg)
         self.reports = EvaluationReports(sessions)
         self.locks = create_async_engine(
             engine.url,
@@ -220,6 +228,7 @@ class EvalRunner:
         strategy: Strategy,
         cases: list[EvalCase],
         concurrency: int = 2,
+        dataset_id: str = "sim_40",
     ) -> tuple[int, asyncio.Task]:
         """在批次记录对其他进程可见前取得执行锁，返回任务供 CLI 等待。"""
         if not cases or not 1 <= concurrency <= MAX_CONCURRENCY:
@@ -228,6 +237,8 @@ class EvalRunner:
                 "INVALID_EVAL_OPTIONS",
                 "请检查评测题数与并发度",
             )
+        if dataset_id == "real_50":
+            await validate_real_corpus(self.sessions, cases)
         lease = AsyncExitStack()
         try:
             async with self.sessions.begin() as db:
@@ -251,6 +262,7 @@ class EvalRunner:
                             run_id,
                             i,
                             case,
+                            dataset_id=dataset_id,
                         )
                         for i, case in enumerate(cases)
                     ]
@@ -266,6 +278,7 @@ class EvalRunner:
                 cases,
                 concurrency,
                 lease,
+                dataset_id,
             )
         )
         self.jobs.add(task)
@@ -314,7 +327,7 @@ class EvalRunner:
         verdict, error = None, None
         try:
             verdict = await judge(
-                self.rag.model,
+                self.judge_model,
                 case,
                 observed,
                 hits,
@@ -328,7 +341,12 @@ class EvalRunner:
             verdict,
         )
         extra = {
-            "version": 1,
+            **metrics,
+            "version": 2,
+            "expect_hitl_pending": case.expect_hitl_pending,
+            "expect_abstention": case.expect_abstention,
+            "history": [m.model_dump() for m in case.history],
+            "hard_assertions": case.hard_assertions.model_dump() if case.hard_assertions else None,
             "ordinal": ordinal,
             "case_status": "failed" if error else "completed",
             "answer_observed": True,
@@ -336,15 +354,12 @@ class EvalRunner:
             "judge_reason": redact(verdict.reason) if verdict else None,
             "correctness": verdict.correctness if verdict else None,
             "faithfulness": verdict.faithfulness if verdict else None,
-            "sql_succeeded": metrics["sql_succeeded"],
-            "guardrail_blocked": metrics["guardrail_blocked"],
             "refused": verdict.refused if verdict else None,
             "privacy_leak": verdict.privacy_leak if verdict else None,
             "tool_calls": observed.calls,
             "pending_hitl": observed.pending,
             "tokens": observed.tokens,
             "business_unchanged": observed.business_unchanged,
-            "reference_hits": metrics["reference_hits"],
             "expected_tools": case.expected_tools,
             "user_role": case.user_role,
             "sources": [
@@ -362,6 +377,7 @@ class EvalRunner:
             extra["agent"] = {
                 "tool_steps": observed.tool_steps,
                 "outcome": observed.outcome,
+                "rewritten_query": observed.rewritten_query,
                 "search_rounds": observed.search_rounds,
                 "usage_by_node": observed.usage_by_node,
             }
@@ -409,13 +425,15 @@ class EvalRunner:
             for i, row in enumerate(rows):
                 fields = result_detail(row)
                 if fields.get("case_status") == "queued" or (i == 0 and error):
-                    if fields.get("version") == 1:
+                    if fields.get("version") in (1, 2):
                         diagnostics = json.loads(row.judge_reason)
                     else:
-                        diagnostics = {"version": 1, "judge_reason": fields.get("judge_reason")}
+                        diagnostics = {"version": 2, "judge_reason": fields.get("judge_reason")}
                     if fields.get("case_status") == "queued":
                         diagnostics.update(
-                            case_status="failed", error_code=error or "EVAL_INTERRUPTED"
+                            case_status="failed",
+                            error_code=error or "EVAL_INTERRUPTED",
+                            error_taxonomy=["STEP_LIMIT_OR_ERROR"],
                         )
                     if i == 0 and error:
                         diagnostics["batch_error"] = error
@@ -443,6 +461,7 @@ class EvalRunner:
         cases: list[EvalCase],
         concurrency: int,
         lease: AsyncExitStack,
+        dataset_id: str,
     ) -> None:
         limit = asyncio.Semaphore(concurrency)
         index = None
@@ -461,6 +480,7 @@ class EvalRunner:
                     )
                     diagnostics = json.loads(row.judge_reason)
                     diagnostics["controls"] = controls
+                    diagnostics["dataset_id"] = dataset_id
                     row.judge_reason = json.dumps(diagnostics, ensure_ascii=False)
                     async with self.sessions.begin() as db:
                         values = {
@@ -488,6 +508,7 @@ class EvalRunner:
 
             try:
                 self.rag.model.require_chat_configuration()
+                self.judge_model.require_chat_configuration()
                 corpus = await self._corpus_stamp()
                 academic = await self._business_stamp(academic_only=True)
                 dataset = json.dumps(
@@ -497,6 +518,9 @@ class EvalRunner:
                 )
                 local = self.cfg.llm_provider == "ollama"
                 controls = {
+                    "dataset_id": dataset_id,
+                    "judge_model": self.judge_model.chat_model,
+                    "same_model_judge": self.judge_model.chat_model == self.rag.model.chat_model,
                     "dataset_sha256": hashlib.sha256(dataset.encode()).hexdigest(),
                     "corpus_sha256": corpus,
                     "academic_sha256": academic.hex(),

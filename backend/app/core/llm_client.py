@@ -123,9 +123,30 @@ class ModelClient:
             )
 
     def for_evaluation(self) -> "ModelClient":
-        """共用端点和连接池，为三组问答及裁判单独固定采样温度。"""
+        """共用端点和连接池，为各组问答及裁判单独固定采样温度。"""
         model = copy(self)
         model._chat_options = {"temperature": 0.0}
+        return model
+
+    @property
+    def chat_model(self) -> str:
+        """仅对外提供用于批次对照的模型名。"""
+        return self._chat.model
+
+    def for_judge(self, settings: Settings) -> "ModelClient":
+        """独立裁判沿用统一重试和采样策略，绝不跨地址转发主模型凭据。"""
+        model = self.for_evaluation()
+        url = str(settings.judge_llm_base_url or self._chat.base_url).rstrip("/")
+        key = settings.judge_llm_api_key
+        if url == str(self._chat.base_url).rstrip("/") and not _usable_token(key):
+            key = self._chat.api_key
+        model._chat = _Endpoint(
+            "Judge",
+            url,
+            key,
+            settings.judge_llm_model.strip() or self.chat_model,
+            self._chat.timeout,
+        )
         return model
 
     async def _call(

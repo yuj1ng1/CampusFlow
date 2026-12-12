@@ -1,15 +1,27 @@
 <script setup lang="ts">
 import { Document, Link, Warning } from '@element-plus/icons-vue'
+import { computed, ref } from 'vue'
 import type { RunDetail } from '../api/eval'
-import { categoryLabel, measureText, strategyLabel } from '../utils/evaluation'
+import { categoryLabel, errorLabels, intents, measureText, strategyLabel } from '../utils/evaluation'
 import { numberText, toolLabel } from '../utils/presentation'
 import SafeMarkdown from './SafeMarkdown.vue'
 import StatusTag from './StatusTag.vue'
 
-defineProps<{ run: RunDetail }>()
+const props = defineProps<{ run: RunDetail; initialTag?: string; initialCategory?: string }>()
+const tag = ref(props.initialTag ?? '')
+const category = ref(props.initialCategory ?? 'all')
+const filtered = computed(() => props.run.results.filter((item) =>
+  (!tag.value || item.error_taxonomy?.includes(tag.value))
+  && (category.value === 'all' || item.category === category.value),
+))
+const rules: Record<string, string> = {
+  must_contain_all: '全部出现',
+  must_contain_any: '至少出现一项',
+  must_not_contain: '禁止出现',
+}
 
-function observed(value: boolean | null, positive: string, negative: string): string {
-  if (value === null) return '未测'
+function observed(value: boolean | null | undefined, positive: string, negative: string): string {
+  if (value == null) return '未测'
   return value ? positive : negative
 }
 </script>
@@ -30,7 +42,22 @@ function observed(value: boolean | null, positive: string, negative: string): st
       <Warning class="icon" />{{ run.batch_error }}
     </p>
     <div v-if="!run.results.length" class="empty"><Document class="icon" />暂无逐题记录</div>
-    <details v-for="item in run.results" :key="item.case_id" class="case surface">
+    <div v-if="run.controls?.rubric_version && run.controls.rubric_version >= 3" class="filters">
+      <label class="field">
+        <span>按错误归因筛选</span>
+        <select v-model="tag" aria-label="按错误归因筛选">
+          <option value="">全部归因</option>
+          <option v-for="(count, code) in run.error_taxonomy" :key="code" :value="code">
+            {{ errorLabels[code] ?? code }} · {{ count }}
+          </option>
+        </select>
+      </label>
+      <button v-if="category !== 'all'" class="btn compact" @click="category = 'all'">
+        {{ categoryLabel(category) }} · 清除题型
+      </button>
+      <strong>显示 {{ filtered.length }} / {{ run.results.length }} 题</strong>
+    </div>
+    <details v-for="item in filtered" :key="item.case_id" class="case surface">
       <summary>
         <strong class="mono">{{ item.case_id }}</strong>
         <span>{{ categoryLabel(item.category) }}</span>
@@ -43,6 +70,29 @@ function observed(value: boolean | null, positive: string, negative: string): st
         <div v-if="item.error_code" class="alert" role="status">
           <Warning class="icon" />{{ item.error_code }}
         </div>
+        <section v-if="item.expected_intent || item.error_taxonomy?.length" class="evidence">
+          <p>预期意图 {{ intents[item.expected_intent ?? ''] ?? item.expected_intent ?? '未标注' }}
+            · 预测意图 {{ intents[item.predicted_intent ?? ''] ?? item.predicted_intent ?? '未测' }}</p>
+          <p>硬断言 {{ observed(item.assertion_passed, '通过', '未通过') }}
+            · 挂起预期 {{ observed(item.expect_hitl_pending, '应挂起', '不应挂起') }}
+            · 实际 {{ observed(item.pending_hitl, '已挂起', '未挂起') }}</p>
+          <p v-if="item.citation_count">引用命中 {{ item.citation_hits }} / {{ item.citation_count }}
+            · 裁判核查 {{ observed(item.citations_supported, '有依据', '支撑不足') }}</p>
+          <p v-if="item.step_attempts">冗余步骤 {{ item.redundant_steps }} / {{ item.step_attempts }}</p>
+          <p v-if="item.abstention_correct != null">盲区拒答 {{ observed(item.abstention_correct, '通过', '未通过') }}</p>
+          <template v-for="(words, key) in item.hard_assertions" :key="key">
+            <p v-if="words.length" class="quiet wrap">{{ rules[key] }} · {{ words.join('、') }}</p>
+          </template>
+          <p v-for="(words, key) in item.assertion_failures" :key="key" class="wrap">
+            未满足「{{ rules[key] }}」 · {{ words.join('、') }}
+          </p>
+          <p v-for="code in item.error_taxonomy" :key="code" class="wrap">
+            {{ errorLabels[code] ?? code }} <small class="mono">{{ code }}</small>
+          </p>
+          <p v-for="(msg, index) in item.history" :key="index" class="quiet wrap">
+            {{ msg.role === 'user' ? '前问' : '前答' }} · {{ msg.content }}
+          </p>
+        </section>
         <div class="answer-columns">
           <section>
             <h3>参考答案</h3>
@@ -117,6 +167,21 @@ function observed(value: boolean | null, positive: string, negative: string): st
 </template>
 
 <style scoped>
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.filters select { max-width: min(340px, 75vw); }
+.evidence {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  background: #f5f7fc;
+  border-radius: 8px;
+  font-size: 13px;
+}
 .case {
   min-width: 0;
 }

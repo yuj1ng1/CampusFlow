@@ -15,6 +15,7 @@
 !scripts/run_eval.py
 !data/
 !data/eval_dataset.json
+!data/eval_dataset_real.json
 !data/sample_docs/
 !data/sample_docs/*.pdf
 !data/sample_docs/*.docx

@@ -15,14 +15,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from backend.app.core.config import Settings
 from backend.app.core.errors import BusinessError
 from backend.app.db.session import build_engine
-from backend.app.eval.dataset import DEFAULT_DATASET, STRATEGIES, load_cases
+from backend.app.eval.dataset import DATASETS, STRATEGIES, load_cases
 from backend.app.eval.metrics import MEASURES
 from backend.app.eval.runner import MAX_CONCURRENCY, EvalRunner
 from backend.app.rag.services import open_rag_services
 
 
 def parser() -> argparse.ArgumentParser:
-    """CLI 只接受三种冻结策略。默认选同一份官方题集。"""
+    """默认沿用 40 题，内置题集与外部文件互斥。"""
     command = argparse.ArgumentParser(description="CampusFlow 教务消融评测")
     command.add_argument(
         "--strategy",
@@ -35,10 +35,15 @@ def parser() -> argparse.ArgumentParser:
         type=int,
         help="仅运行数据集的前 N 题",
     )
-    command.add_argument(
+    datasets = command.add_mutually_exclusive_group()
+    datasets.add_argument(
+        "--dataset-id",
+        choices=DATASETS,
+        help="内置评测集，默认 sim_40",
+    )
+    datasets.add_argument(
         "--dataset",
         type=Path,
-        default=DEFAULT_DATASET,
         help="评测集 JSON 路径",
     )
     command.add_argument(
@@ -118,6 +123,7 @@ async def run(args: argparse.Namespace) -> int:
                         strategy,
                         cases,
                         args.concurrency,
+                        dataset_id=args.dataset_id,
                     )
                     await task
                     result = await runner.reports.detail(run_id)
@@ -148,13 +154,21 @@ def main(argv: list[str] | None = None) -> int:
     """校验命令行与配置，公开错误不包含数据源连接信息。"""
     command = parser()
     args = command.parse_args(argv)
+    if args.dataset is None:
+        args.dataset_id = args.dataset_id or "sim_40"
+        args.dataset = DATASETS[args.dataset_id]
+    else:
+        args.dataset_id = next(
+            (key for key, path in DATASETS.items() if path == args.dataset.resolve()),
+            "custom",
+        )
     if args.limit is not None and args.limit < 1:
         command.error("limit 应大于零")
     if not 1 <= len(args.run_name.strip()) <= 128:
         command.error("批次名称须为 1~128 字")
     if args.export and (
         args.export.suffix.lower() not in {".md", ".json"}
-        or args.export.resolve() in {args.dataset.resolve(), DEFAULT_DATASET}
+        or args.export.resolve() in {args.dataset.resolve(), *DATASETS.values()}
     ):
         command.error("请使用独立的 .md 或 .json 汇总路径")
     try:

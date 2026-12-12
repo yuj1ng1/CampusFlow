@@ -20,7 +20,7 @@ from backend.app.rag.metadata import DocMetadata, candidate_ids, infer_metadata
 from backend.app.rag.parser import BlockType
 from backend.app.rag.vector_index import RECALL_LIMIT, VectorIndex, Visibility
 
-SearchStrategy = Literal["hybrid_rerank", "naive_vector"]
+SearchStrategy = Literal["hybrid_rerank", "hybrid_no_rerank", "naive_vector"]
 _RRF_LIMIT = 15
 _RRF_K = 60
 _RERANK_LIMIT = 5
@@ -282,7 +282,7 @@ class HybridRetriever:
                 "INVALID_SEARCH",
                 "检索问题需为 1 至 4000 字符，返回数量需为 1 至 5",
             )
-        if strategy not in {"hybrid_rerank", "naive_vector"}:
+        if strategy not in {"hybrid_rerank", "hybrid_no_rerank", "naive_vector"}:
             raise BusinessError(422, "INVALID_SEARCH_STRATEGY", "不支持该检索策略")
 
         documents = await self._documents(user_role)
@@ -290,7 +290,7 @@ class HybridRetriever:
             return []
         all_ids = list(documents)
         doc_ids = all_ids
-        if strategy == "hybrid_rerank":
+        if strategy != "naive_vector":
             preferences = SearchFilters.model_validate(filters if filters is not None else {})
             doc_ids = candidate_ids(documents, preferences) or all_ids
 
@@ -305,7 +305,8 @@ class HybridRetriever:
                 doc_ids,
                 focus_sections=True,
             )
-            if scoped and scoped[0].score >= _MIN_SCOPED_SCORE:
+            # RRF 分值与精排概率量纲不同，不能用精排阈值过滤 RRF。
+            if scoped and (strategy == "hybrid_no_rerank" or scoped[0].score >= _MIN_SCOPED_SCORE):
                 return scoped
         # 未匹配、无命中或低置信时复用查询向量，最多回退一次，仍受原角色和就绪状态限制。
         return await self._retrieve(
@@ -335,7 +336,7 @@ class HybridRetriever:
             allowed_visibilities(user_role),
         )
         sparse_ids = []
-        if strategy == "hybrid_rerank":
+        if strategy != "naive_vector":
             sparse_ids = await self._sparse.search(
                 query,
                 user_role,
@@ -370,13 +371,18 @@ class HybridRetriever:
                     selected,
                     candidates,
                 )
-            passages = [
-                retrieval_text(doc.title, chunk.section_title, chunk.content)
-                for chunk, doc in (candidates[chunk_id] for chunk_id in selected)
-            ]
-            # 只向精排服务发送 MySQL 重新授权过的 Top-15 正文。
-            hits = await self._model.rerank(query, passages, min(top_k, len(passages)))
-            ordered = [(selected[hit.index], hit.relevance_score) for hit in hits[:top_k]]
+            if strategy == "hybrid_no_rerank":
+                # 同一份已授权融合候选按原始 RRF 顺序截断，不请求精排服务。
+                scores = dict(fused)
+                ordered = [(key, scores[key]) for key in selected[:top_k]]
+            else:
+                passages = [
+                    retrieval_text(doc.title, chunk.section_title, chunk.content)
+                    for chunk, doc in (candidates[chunk_id] for chunk_id in selected)
+                ]
+                # 只向精排服务发送 MySQL 重新授权过的 Top-15 正文。
+                hits = await self._model.rerank(query, passages, min(top_k, len(passages)))
+                ordered = [(selected[hit.index], hit.relevance_score) for hit in hits[:top_k]]
 
         # 网络精排期间文档可能失效，再次检查以免返回已删除或已重建的旧引用。
         live = await self._load_chunks([chunk_id for chunk_id, _ in ordered], user_role)

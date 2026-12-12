@@ -13,14 +13,16 @@ import {
   View,
   Warning,
 } from '@element-plus/icons-vue'
-import { ElDrawer, ElOption, ElSelect } from 'element-plus'
+import { ElDialog, ElDrawer, ElOption, ElSelect } from 'element-plus'
 import 'element-plus/es/components/drawer/style/css'
+import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/select/style/css'
 import type { EChartsOption } from 'echarts'
 import { computed, onMounted, ref, watch } from 'vue'
 import { compareRuns, launchRun, listRuns, readMetrics, readRun } from '../api/eval'
-import type { Category, Strategy } from '../api/eval'
+import type { Category, DatasetId, Strategy } from '../api/eval'
 import { errorText } from '../api/http'
+import EvalInsights from '../components/EvalInsights.vue'
 import EvalRunDetail from '../components/EvalRunDetail.vue'
 import MetricChart from '../components/MetricChart.vue'
 import StatusTag from '../components/StatusTag.vue'
@@ -28,6 +30,7 @@ import { useAuthStore } from '../stores/auth'
 import {
   categories,
   comparisonReason,
+  datasets,
   measureText,
   qualityMeasures,
   strategies,
@@ -55,7 +58,7 @@ const {
   error: compareError,
   busy: compareBusy,
   refresh: refreshComparison,
-} = useQuery(compareRuns)
+} = useQuery((ids: number[], signal) => compareRuns(ids, signal, compareDataset.value))
 const {
   data: detail,
   error: detailError,
@@ -64,7 +67,13 @@ const {
   clear: clearDetail,
 } = useQuery(readRun)
 
+const compareDataset = ref<DatasetId>()
 const comparisons = ref<number[]>([])
+const launchVisible = ref(false)
+const dataset = ref<DatasetId>('sim_40')
+const maxCases = computed(() => dataset.value === 'real_50' ? 50 : 40)
+const initialTag = ref('')
+const initialCategory = ref<Category | 'all'>('all')
 const category = ref<Category | 'all'>('all')
 const detailId = ref<number | null>(null)
 const strategy = ref<Strategy>('naive_vector')
@@ -75,6 +84,12 @@ const launching = ref(false)
 const launchError = ref('')
 const acceptedId = ref<number | null>(null)
 const announcedRun = ref<number | null>(null)
+
+function inspect(id: number, tag = ''): void {
+  initialTag.value = tag
+  initialCategory.value = tag ? category.value : 'all'
+  detailId.value = id
+}
 
 const running = computed(
   () => acceptedId.value !== null || (runs.value ?? []).some((run) => run.status === 'running'),
@@ -235,13 +250,13 @@ async function submit(): Promise<void> {
     typeof count !== 'number' ||
     !Number.isInteger(count) ||
     count < 1 ||
-    count > 40 ||
+    count > maxCases.value ||
     typeof workers !== 'number' ||
     !Number.isInteger(workers) ||
     workers < 1 ||
     workers > 6
   ) {
-    launchError.value = '请输入批次名称、1–40 道题和 1–6 的整数并发度'
+    launchError.value = '请输入批次名称、1–' + maxCases.value + ' 道题和 1–6 的整数并发度'
     return
   }
 
@@ -249,10 +264,12 @@ async function submit(): Promise<void> {
   try {
     const receipt = await launchRun({
       strategy_tag: strategy.value,
+      dataset_id: dataset.value,
       run_name: name,
       limit: count,
       concurrency: workers,
     })
+    launchVisible.value = false
     announcedRun.value = receipt.run_id
     acceptedId.value = receipt.run_id
     runName.value = ''
@@ -264,6 +281,11 @@ async function submit(): Promise<void> {
   }
 }
 
+watch(dataset, () => { limit.value = maxCases.value })
+watch(compareDataset, () => {
+  comparisons.value = []
+  category.value = 'all'
+})
 watch(comparisons, (ids) => {
   void refreshComparison(ids, true)
 })
@@ -282,9 +304,14 @@ usePolling(() => running.value, refreshProgress)
         <h1>评测看板</h1>
         <p>查看执行统计，并核对不同检索与 Agent 策略的评测结果。</p>
       </div>
-      <button class="btn" type="button" :disabled="metricsBusy && runsBusy" @click="refreshAll">
-        <Refresh class="icon" /> 刷新数据
-      </button>
+      <div class="actions">
+        <button class="btn" type="button" :disabled="metricsBusy && runsBusy" @click="refreshAll">
+          <Refresh class="icon" /> 刷新数据
+        </button>
+        <button class="btn primary" type="button" @click="launchVisible = true">
+          <Plus class="icon" /> 发起评测
+        </button>
+      </div>
     </header>
 
     <section class="section" aria-labelledby="weekly-title">
@@ -330,9 +357,17 @@ usePolling(() => running.value, refreshProgress)
       <header class="section-heading compare-heading">
         <div>
           <h2 id="compare-title">策略对比</h2>
-          <p>默认展示各策略最近完成的批次。</p>
+          <p>默认展示最近题集各策略已完成的批次。自选批次可跨题集查阅。</p>
         </div>
         <div class="actions selectors">
+          <label class="field">
+            <span class="quiet">对比题集</span>
+            <select v-model="compareDataset" aria-label="对比题集">
+              <option :value="undefined">最近完成的题集</option>
+              <option value="real_50">真实校规 · 50 题</option>
+              <option value="sim_40">仿真制度 · 40 题</option>
+            </select>
+          </label>
           <label class="field">
             <span class="quiet">对比批次</span>
             <ElSelect
@@ -349,7 +384,7 @@ usePolling(() => running.value, refreshProgress)
                 v-for="run in runs ?? []"
                 :key="run.run_id"
                 :value="run.run_id"
-                :label="'#' + run.run_id + ' ' + run.run_name"
+                :label="'#' + run.run_id + ' ' + strategyLabel(run.strategy_tag) + ' · ' + run.run_name"
               />
             </ElSelect>
           </label>
@@ -401,6 +436,7 @@ usePolling(() => running.value, refreshProgress)
                 <td class="compare-run">
                   <strong class="wrap">#{{ run.run_id }} {{ run.run_name }}</strong>
                   <p class="quiet">{{ strategyLabel(run.strategy_tag) }}</p>
+                  <p class="quiet">{{ datasets[run.dataset_id ?? 'sim_40'] }}</p>
                   <StatusTag :value="run.status" />
                 </td>
                 <td v-for="metric in qualityMeasures" :key="metric.key" class="nowrap">
@@ -415,17 +451,26 @@ usePolling(() => running.value, refreshProgress)
             </tbody>
           </table>
         </div>
+        <EvalInsights :rows="shownMetrics" @inspect="inspect" />
       </template>
     </section>
 
-    <section class="surface panel-pad section" aria-labelledby="new-run-title">
-      <div class="section-heading">
-        <div>
-          <h2 id="new-run-title">发起评测</h2>
-          <p>使用内置题集，按题集顺序选取前 N 题。</p>
-        </div>
-      </div>
+    <ElDialog
+      v-model="launchVisible"
+      title="发起评测"
+      width="min(600px, 94vw)"
+      :close-on-click-modal="false"
+      append-to-body
+    >
+      <p>按题号顺序选取前 N 题。请使用与当前知识库匹配的题集。</p>
       <form class="run-form" @submit.prevent="submit">
+        <label class="field">
+          <span>数据集</span>
+          <select v-model="dataset" aria-label="数据集">
+            <option value="sim_40">仿真制度 · 40 题（sim_40）</option>
+            <option value="real_50">真实校规 · 50 题（real_50）</option>
+          </select>
+        </label>
         <label class="field"
           ><span>批次名称</span>
           <input
@@ -446,7 +491,7 @@ usePolling(() => running.value, refreshProgress)
         </label>
         <label class="field"
           ><span>题数</span
-          ><input v-model.number="limit" type="number" min="1" max="40" step="1" required
+          ><input v-model.number="limit" type="number" min="1" :max="maxCases" step="1" required
         /></label>
         <label class="field"
           ><span>并发</span
@@ -460,10 +505,10 @@ usePolling(() => running.value, refreshProgress)
       <p v-if="launchError" class="alert launch-status" role="alert">
         <Warning class="icon" />{{ launchError }}
       </p>
-      <p v-else-if="announcedRun !== null" class="alert info launch-status" role="status">
-        <CircleCheck class="icon" /> 已受理批次 #{{ announcedRun }}，可在下方查看实际进度。
-      </p>
-    </section>
+    </ElDialog>
+    <p v-if="announcedRun !== null" class="alert info launch-status" role="status">
+      <CircleCheck class="icon" /> 已受理批次 #{{ announcedRun }}，可在下方查看实际进度。
+    </p>
 
     <section class="surface panel-pad" aria-labelledby="history-title">
       <header class="section-heading">
@@ -478,6 +523,7 @@ usePolling(() => running.value, refreshProgress)
           <thead>
             <tr>
               <th scope="col">批次</th>
+              <th scope="col">题集</th>
               <th scope="col">策略</th>
               <th scope="col">模型</th>
               <th scope="col">题数</th>
@@ -489,10 +535,11 @@ usePolling(() => running.value, refreshProgress)
           <tbody>
             <tr v-for="run in runs" :key="run.run_id">
               <td>
-                <button class="text-link wrap" type="button" @click="detailId = run.run_id">
+                <button class="text-link wrap" type="button" @click="inspect(run.run_id)">
                   #{{ run.run_id }} {{ run.run_name }}
                 </button>
               </td>
+              <td class="nowrap">{{ datasets[run.dataset_id ?? 'sim_40'] }}</td>
               <td class="nowrap">{{ strategyLabel(run.strategy_tag) }}</td>
               <td class="wrap">{{ run.model_name }}</td>
               <td>{{ run.dataset_size }}</td>
@@ -502,7 +549,7 @@ usePolling(() => running.value, refreshProgress)
                 <button
                   class="btn ghost compact nowrap"
                   type="button"
-                  @click="detailId = run.run_id"
+                  @click="inspect(run.run_id)"
                 >
                   <View class="icon" /> 逐题明细
                 </button>
@@ -539,7 +586,13 @@ usePolling(() => running.value, refreshProgress)
       <p v-if="detailBusy && !detail" class="empty" role="status">
         <Loading class="icon spin" />正在读取逐题明细
       </p>
-      <EvalRunDetail v-if="detail" :run="detail" />
+      <EvalRunDetail
+        v-if="detail"
+        :key="detail.run_id"
+        :run="detail"
+        :initial-tag="initialTag"
+        :initial-category="initialCategory"
+      />
     </ElDrawer>
   </div>
 </template>
@@ -584,9 +637,11 @@ usePolling(() => running.value, refreshProgress)
   min-width: 0;
 }
 .compare-heading {
+  flex-wrap: wrap;
   align-items: flex-end;
 }
 .selectors {
+  flex-wrap: wrap;
   align-items: flex-end;
 }
 .selectors select {
@@ -617,7 +672,8 @@ usePolling(() => running.value, refreshProgress)
 }
 .run-form {
   display: grid;
-  grid-template-columns: minmax(160px, 1.3fr) minmax(155px, 1fr) 86px 80px auto;
+  margin-top: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   align-items: end;
 }
@@ -643,7 +699,7 @@ usePolling(() => running.value, refreshProgress)
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .trends {
+  .run-form, .trends {
     grid-template-columns: 1fr;
   }
 }

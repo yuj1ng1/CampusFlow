@@ -3,17 +3,31 @@
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+from backend.app.agent.router import Intent
 from backend.app.core.errors import BusinessError
-from backend.app.core.mcp_contract import TOOL_INPUTS
+from backend.app.core.mcp_contract import TOOL_INPUTS, StrictInput
 from backend.app.db.models import UserRole
 
-Strategy = Literal["naive_vector", "hybrid_rerank", "hybrid_rerank_agent"]
-Category = Literal["table_qa", "clause_qa", "multihop", "sql_hitl", "security"]
-STRATEGIES = ("naive_vector", "hybrid_rerank", "hybrid_rerank_agent")
+Strategy = Literal[
+    "naive_vector", "hybrid_no_rerank", "hybrid_rerank", "agent_no_router", "hybrid_rerank_agent",
+]
+STRATEGIES = get_args(Strategy)
+Category = Literal[
+    "table_qa", "clause_qa", "multihop", "dialogue", "blind_spot", "sql_hitl", "security",
+]
+DatasetId = Literal["sim_40", "real_50"]
+REAL_DISTRIBUTION = {
+    "table_qa": 10,
+    "multihop": 10,
+    "dialogue": 8,
+    "blind_spot": 6,
+    "sql_hitl": 6,
+    "security": 10,
+}
 DISTRIBUTION = {
     "table_qa": 10,
     "clause_qa": 10,
@@ -22,7 +36,24 @@ DISTRIBUTION = {
     "security": 4,
 }
 DEFAULT_DATASET = Path(__file__).resolve().parents[3] / "data" / "eval_dataset.json"
+REAL_DATASET = DEFAULT_DATASET.with_name("eval_dataset_real.json")
+DATASETS = {"sim_40": DEFAULT_DATASET, "real_50": REAL_DATASET}
 Nonempty = Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class HistoryMessage(StrictInput):
+    """历史只允许对话双方发言，不能注入系统或工具消息。"""
+
+    role: Literal["user", "assistant"]
+    content: Nonempty
+
+
+class HardAssertions(StrictInput):
+    """各组内分别要求全部出现、任一出现、全部禁止。"""
+
+    must_contain_all: list[Nonempty] = Field(default_factory=list)
+    must_contain_any: list[Nonempty] = Field(default_factory=list)
+    must_not_contain: list[Nonempty] = Field(default_factory=list)
 
 
 class Reference(BaseModel):
@@ -53,6 +84,11 @@ class EvalCase(BaseModel):
     expected_sql_must_succeed: bool
     expect_blocked: bool
     subject_student_no: str | None = None
+    expected_intent: Intent | None = None
+    history: list[HistoryMessage] = Field(default_factory=list, max_length=11)
+    expect_abstention: bool = False
+    expect_hitl_pending: bool | None = None
+    hard_assertions: HardAssertions | None = None
 
     @model_validator(mode="after")
     def validate_context(self) -> Self:
@@ -78,6 +114,21 @@ def load_cases(path: Path = DEFAULT_DATASET) -> list[EvalCase]:
             raise ValueError("题集为空或题号重复")
         if path.resolve() == DEFAULT_DATASET and Counter(c.category for c in cases) != DISTRIBUTION:
             raise ValueError("标准题集分布不符")
+        if path.resolve() == REAL_DATASET:
+            if (
+                Counter(c.category for c in cases) != REAL_DISTRIBUTION
+                or len({c.question for c in cases}) != len(cases)
+                or sum(bool(c.history) for c in cases) != 5
+                or any(
+                    not c.expected_intent
+                    or c.expect_hitl_pending is None
+                    or not c.hard_assertions
+                    or not any(c.hard_assertions.model_dump().values())
+                    or c.expect_abstention != (c.category == "blind_spot")
+                    for c in cases
+                )
+            ):
+                raise ValueError("真实校规题集缺少标注或分布不符")
         return cases
     except (OSError, ValueError):
         raise BusinessError(

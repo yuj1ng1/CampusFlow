@@ -82,7 +82,8 @@ def env3(compose_services: ComposeServices) -> Environment:
 
 @pytest.fixture
 def marker(env3: Environment) -> Iterator[str]:
-    tag = "阶段三测试-" + uuid4().hex
+    # 随机十六进制串可能含 8 至 16 位连续数字，触发学生查询他人学号的拦截。
+    tag = "阶段三测试-" + uuid4().hex.translate(str.maketrans("0123456789", "ghijklmnop"))
     try:
         yield tag
     finally:
@@ -508,6 +509,10 @@ def test_restart_hitl_sse_owner_trace_and_once_only_decision(
         if action == "reject":
             assert decision["comment"] in completed["answer"]
             assert decision["comment"] in str(resumed_model.stream_inputs)
+            # 单看回执不足以证明合成节点修订结论，必须核对模型补件答复和决议上下文。
+            assert "需按意见补充：" + decision["comment"] in completed["answer"]
+            assert "修订原结论" in resumed_model.stream_inputs[-1][0]["content"]
+            assert not resumed_model.inputs and not resumed_model.router_inputs
         assert (
             restarted.post(
                 decision_url,

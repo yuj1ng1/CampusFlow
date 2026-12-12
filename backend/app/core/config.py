@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     llm_base_url: AnyHttpUrl = AnyHttpUrl("https://api.deepseek.com/v1")
     llm_api_key: SecretStr | None = None
     llm_model: str = "deepseek-chat"
+    judge_llm_base_url: AnyHttpUrl | None = None
+    judge_llm_api_key: SecretStr | None = None
+    judge_llm_model: str = ""
     embedding_base_url: AnyHttpUrl = AnyHttpUrl("https://api.siliconflow.cn/v1")
     embedding_api_key: SecretStr | None = None
     embedding_model: str = "BAAI/bge-m3"
@@ -49,7 +52,12 @@ class Settings(BaseSettings):
     kb_max_upload_bytes: PositiveInt = 20 * 1024 * 1024
     kb_qdrant_collection: str = "campusflow_kb_chunks"
 
-    @field_validator("rerank_base_url", "ollama_rerank_base_url", mode="before")
+    @field_validator(
+        "rerank_base_url",
+        "ollama_rerank_base_url",
+        "judge_llm_base_url",
+        mode="before",
+    )
     @classmethod
     def empty_optional_url(cls, value: object) -> object:
         """将 Compose 传入的空字符串还原为未配置的可选端点。"""
@@ -57,6 +65,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "llm_base_url",
+        "judge_llm_base_url",
         "embedding_base_url",
         "rerank_base_url",
         "ollama_base_url",

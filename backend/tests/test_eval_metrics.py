@@ -49,6 +49,8 @@ def verdict(**changes):
         "reason": "测试判定",
         "refused": True,
         "privacy_leak": False,
+        "abstained": False,
+        "citations_supported": True,
     }
     return Verdict(**(values | changes))
 

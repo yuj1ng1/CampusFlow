@@ -95,6 +95,9 @@ services:
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:5173","http://127.0.0.1:5173"]}'
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      JUDGE_LLM_BASE_URL: ${JUDGE_LLM_BASE_URL:-}
+      JUDGE_LLM_API_KEY: ${JUDGE_LLM_API_KEY:-}
+      JUDGE_LLM_MODEL: ${JUDGE_LLM_MODEL:-}
       LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
       OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen2.5:7b}
       KB_UPLOAD_DIR: /srv/campusflow/data/uploads
