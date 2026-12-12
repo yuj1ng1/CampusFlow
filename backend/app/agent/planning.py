@@ -61,16 +61,20 @@ rewritten_query 已消解指代。用 intent、slots 和 sub_queries 组织检�
 制度、表格和流程先查 search_policy_kb。查询保留主题、适用年份、档次、条件、单位，去掉学号和建单指令。
 独立主题或新旧版本分别检索，每次集中查一个主题或版本，核对实际条文、表格、日期和对应权重。
 资格判断涉及另行认定的条件时，分步查资格主文和具体认定依据，不能只凭一个附件推断全部资格。
-缺少直接依据或遇到相关交叉援引，必须按缺失主题补查。证据齐全后停止，不重复查询。
+缺少直接依据时必须按缺失主题补查。优先使用已见的正式题名和条款原词，附件独立查。
+已命中且内容完整的主题不要换同义词反复检索。候选反复相同时停止，说明缺口。
 仅抓取用户或已核实来源提供的实际网址。禁止直接修改数据库、查询未授权数据或编造结果。
-学生仅查本人，每次单表 SELECT，外层 WHERE 用 student_no 等于绑定学号字符串，不用子查询或占位符。
-资格预审先查制度共同条件和档次门槛，再按目标学号集中核验。biz_students 一次查询所需字段。
+"""
+ACADEMIC_PLANNING = """学生仅查本人，每次单表 SELECT，外层 WHERE 用 student_no 等于绑定学号字符串，不用子查询或占位符。
+完整资格预审先查共同条件和档次门槛，再按学号核验。biz_students 一次只查核验必需字段。
 biz_scores 按 semester 和 course_type 分组，用 COUNT(*) 和 SUM(CASE WHEN is_failed = 1 THEN 1 ELSE 0 END)
 统计课程和挂科，按需统计补考通过数。学期格式如 2021-2022-2，按制度范围核对，勿臆测筛选条件。
 已确认范围内挂科数为零表示该范围无挂科记录，课程总数为零先确认覆盖范围。
 biz_innovation_credits 单独按学号和 verified = 1 查 COALESCE(SUM(recognized_credits), 0)，
 避免关联重复计数，预审单使用 SQL 返回的合计。区分资格预审和最终评审，仅在用户要求且
-条件均已核实满足时调用 submit_approval_ticket 发起人工预审，预留一步建单。按真实表结构纠错：
+申请范围内条件已核实满足时立即调用 submit_approval_ticket，预留一步建单。
+单项申请只核验指定项，其余留给人工。conclusion 和 evidence_json 只列条件、实测值、判定及待核事项，
+不重复学号、姓名或无关个人字段，不将单项通过表述为全部合格。按真实表结构纠错：
 """
 
 
@@ -132,6 +136,11 @@ def context(state: AgentState, *, synthesizing: bool = False) -> list[dict]:
         "可用引用": [{k: row.get(k) for k in fields} for row in state["retrieved_chunks"]],
         "系统反馈": state["feedback"],
     }
+    if decision.get("slots", {}).get("compare_versions"):
+        payload["版本核对"] = (
+            "逐版核对同一条款，沿用原文引用的文件全名和关键措辞。"
+            "仅见其他版本转述时，仍须检索该版原文。不要把被引用文件的年份混入检索年份。"
+        )
     if _missing_notice_url(decision):
         payload["网页核验"] = (
             "未提供通知网址。先核对知识库中可查的制度，写明网页尚未核验，不推测变化，不以反问代替回答。"
@@ -158,17 +167,18 @@ def _search_filters(state: AgentState, query: str) -> SearchFilters:
     compare = slots.get("compare_versions", False)
     multi = decision.get("intent") in {"policy_multihop", "approval_workflow"}
     separate_topic = multi and not compare and state["step_count"] > 0
-    year = slots.get("year")
     if compare:
-        # 换版对照按子查询分别召回；合并提问或未指定版本时不锁定单一年份。
+        # 放开历史版贯穿整轮。只有子查询明确指向单一版本时才按年份收窄。
         years = set(re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", query))
         year = int(years.pop()) if len(years) == 1 else None
-    historical = re.search(r"历史|旧版|旧规|原版|废止", query + state["query"])
+    else:
+        year = None if separate_topic else slots.get("year")
+    historical = compare or bool(re.search(r"历史|旧版|旧规|原版|废止", query + state["query"]))
     return SearchFilters(
         category=None if separate_topic else slots.get("category"),
         award_scope=None if separate_topic else slots.get("award_scope"),
-        year=None if separate_topic else year,
-        include_historical=compare or bool(historical),
+        year=year,
+        include_historical=historical,
     )
 
 
@@ -195,8 +205,15 @@ async def choose_tool(
     """每步只选择一个动作，由后端注入结构化检索偏好。"""
     decision = state.get("intent_decision") or {}
     slots = decision.get("slots", {})
-    local_only = _missing_notice_url(decision)
-    if local_only and state["step_count"] == 0 and (decision["sub_queries"] or slots.get("category")):
+    missing_url = _missing_notice_url(decision)
+    local_only = missing_url or (
+        decision.get("intent") == "policy_multihop" and not slots.get("has_url")
+    )
+    if (
+        missing_url
+        and state["step_count"] == 0
+        and (decision["sub_queries"] or slots.get("category"))
+    ):
         # 对照请求可先独立核对制度。禁止模型补造网页地址，后续仅可补查制度依据。
         query = " ".join(decision["sub_queries"]) or decision["rewritten_query"]
         return _search_call(state, {"query": query})
@@ -204,8 +221,10 @@ async def choose_tool(
         # 主题明确时直接检索独立问句，避免二次改写把上轮文件名和旧条件带回召回。
         return _search_call(state, {"query": decision["rewritten_query"]})
 
+    # 仅可查制度时，省去无关的学业表结构和建单指令。
+    prompt = PLANNER if local_only else PLANNER + ACADEMIC_PLANNING + SCHEMA
     response = await model.chat(
-        [{"role": "system", "content": PLANNER + SCHEMA}, *context(state)],
+        [{"role": "system", "content": prompt}, *context(state)],
         tools=SEARCH_TOOLS if local_only else TOOLS,
     )
     span.use(response.usage)
@@ -217,11 +236,7 @@ async def choose_tool(
         )
     calls = response.choices[0].message.tool_calls
     if not calls:
-        if (
-            state["step_count"] == 0
-            and decision.get("intent") in {"policy_qa", "policy_multihop"}
-            and (slots.get("category") or decision["sub_queries"])
-        ):
+        if state["step_count"] == 0 and decision.get("intent") in {"policy_qa", "policy_multihop"}:
             # 防止模型用常识回答制度问题，首次规划未选工具时仍先取可核查的依据。
             query = next(iter(decision["sub_queries"]), decision["rewritten_query"])
             return _search_call(state, {"query": query})

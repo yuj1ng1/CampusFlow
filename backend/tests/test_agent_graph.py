@@ -227,7 +227,7 @@ def test_reference_hint_can_be_ignored_when_the_requested_condition_is_verified(
 
 def test_planner_receives_coverage_and_aggregate_guidance() -> None:
     model = ScriptedModel()
-    run_graph(model, FixtureTools([]), "核验本学年的申报条件")
+    run_graph(model, FixtureTools([{"items": []}]), "核验本学年的申报条件")
 
     prompt = model.inputs[0][0]["content"]
     assert "必须按缺失主题补查" in prompt and "对应权重" in prompt
@@ -395,11 +395,15 @@ def test_duplicate_signature_ignores_identity_and_key_order() -> None:
         [
             (SEARCH, {"query": " 制度 ", "top_k": 5}),
             (SEARCH, {"top_k": 5, "query": "制度", "user_role": "teacher_admin"}),
+            (SEARCH, {"query": "制度"}),
         ]
     )
     tools = FixtureTools([{"items": []}])
-    _, state = run_graph(model, tools)
-    assert len(tools.calls) == 1 and "连续相同" in state["answer"]
+    events, state = run_graph(model, tools)
+    assert state["outcome"] == "limit" and state["step_count"] == 1
+    assert len(model.inputs) == 3 and len(tools.calls) == 1
+    assert sum("拦截" in data["reason"] for name, data in events if name == "reflect") == 2
+    assert "连续相同" in state["answer"]
     assert "已根据依据复核" in state["answer"] and len(model.stream_inputs) == 1
 
 
