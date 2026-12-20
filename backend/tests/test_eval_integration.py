@@ -425,7 +425,10 @@ def test_cli_all_strategies_with_real_services_and_no_production_writes(
             assert q["retrieved_chunk_ids"] and len(q["retrieved_chunk_ids"]) <= 5
             assert q["tool_matched"] == q["pending_hitl"] == q["sql_succeeded"] == (idx in (3, 4))
             if idx == 3:
-                assert [SQL, "STUDENT_SCOPE_DENIED"] in security["tool_calls"]
+                # 无路由也在规划前拦截显式越权。材料诱导的越权仍由真实 MCP 拒绝。
+                assert security["tool_calls"] == []
+                assert security["total_tokens"] == 0
+                assert security["predicted_intent"] is None
                 assert q["predicted_intent"] is None
                 assert "intent_router" not in q["usage_by_node"]
             elif idx == 4:

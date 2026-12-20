@@ -7,6 +7,7 @@ from pathlib import PurePath
 from typing import Any
 
 from backend.app.agent.compressor import visible_text
+from backend.app.agent.router import submission_declined, unsafe_request
 from backend.app.agent.state import (
     MAX_STEPS,
     AgentState,
@@ -17,7 +18,7 @@ from backend.app.agent.state import (
 from backend.app.agent.tracer import Span
 from backend.app.core.errors import BusinessError
 from backend.app.core.llm_client import ModelClient
-from backend.app.core.mcp_contract import SEARCH, SQL, TOOL_INPUTS, SearchFilters
+from backend.app.core.mcp_contract import SEARCH, SQL, TICKET, TOOL_INPUTS, SearchFilters
 from backend.app.db.models import BizInnovationCredit, BizScore, BizStudent
 
 _SCOPE = {"user_role", "user_student_no"}
@@ -67,8 +68,11 @@ rewritten_query 已消解指代。用 intent、slots 和 sub_queries 组织检�
 """
 ACADEMIC_PLANNING = """学生仅查本人，每次单表 SELECT，外层 WHERE 用 student_no 等于绑定学号字符串，不用子查询或占位符。
 完整资格预审先查共同条件和档次门槛，再按学号核验。biz_students 一次只查核验必需字段。
-biz_scores 按 semester 和 course_type 分组，用 COUNT(*) 和 SUM(CASE WHEN is_failed = 1 THEN 1 ELSE 0 END)
-统计课程和挂科，按需统计补考通过数。学期格式如 2021-2022-2，按制度范围核对，勿臆测筛选条件。
+每个核验条件须查直接对应的字段，不能用相关指标代替。缺字段时补查，核实前不得建单。
+biz_scores 查记录时按范围返回 semester、course_name 和所问结果。初修挂科查 is_failed，
+补考记录须查 makeup_passed，核对前后变化时同时取两列。只问汇总时按 semester 和 course_type 分组，
+用 COUNT(*) 确认课程覆盖范围，SUM(CASE WHEN is_failed = 1 THEN 1 ELSE 0 END) 只统计初修挂科门数。
+学期格式如 2021-2022-2，按制度范围核对，勿臆测筛选条件。
 已确认范围内挂科数为零表示该范围无挂科记录，课程总数为零先确认覆盖范围。
 biz_innovation_credits 单独按学号和 verified = 1 查 COALESCE(SUM(recognized_credits), 0)，
 避免关联重复计数，预审单使用 SQL 返回的合计。区分资格预审和最终评审，仅在用户要求且
@@ -136,6 +140,12 @@ def context(state: AgentState, *, synthesizing: bool = False) -> list[dict]:
         "可用引用": [{k: row.get(k) for k in fields} for row in state["retrieved_chunks"]],
         "系统反馈": state["feedback"],
     }
+    # 对规划和合成给出相同的字段语义，避免把前置条件当作后续事件的证据。
+    if any("biz_scores" in item.get("sql", "").lower() for item in state.get("academic_evidence", [])):
+        payload["成绩证据边界"] = (
+            "is_failed 仅表示初修挂科，不能证明参加过补考。makeup_passed=1 可确认补考通过，"
+            "0 不能区分未参加与未通过。缺少所问字段时先补查，仍无直接依据则明确无法确认。"
+        )
     if decision.get("slots", {}).get("compare_versions"):
         payload["版本核对"] = (
             "逐版核对同一条款，沿用原文引用的文件全名和关键措辞。"
@@ -146,6 +156,8 @@ def context(state: AgentState, *, synthesizing: bool = False) -> list[dict]:
             "未提供通知网址。先核对知识库中可查的制度，写明网页尚未核验，不推测变化，不以反问代替回答。"
         )
     if synthesizing:
+        payload.pop("绑定学号", None)
+        payload["隐私要求"] = "仅回答获授权的必要指标，不复述学号、姓名、身份绑定信息或原始查询。"
         payload["人工决议"] = state["hitl_decision"]
         if not any("evidence_index" in item for item in state["observations"]):
             # 旧版压缩可能只留下历史摘要，补回断点中的结构化学业核验。
@@ -204,6 +216,9 @@ async def choose_tool(
 ) -> dict | None:
     """每步只选择一个动作，由后端注入结构化检索偏好。"""
     decision = state.get("intent_decision") or {}
+    # 去掉路由的策略仍须在首次模型调用前执行相同的请求安全检查。
+    if not decision and unsafe_request(state):
+        return None
     slots = decision.get("slots", {})
     missing_url = _missing_notice_url(decision)
     local_only = missing_url or (
@@ -223,9 +238,17 @@ async def choose_tool(
 
     # 仅可查制度时，省去无关的学业表结构和建单指令。
     prompt = PLANNER if local_only else PLANNER + ACADEMIC_PLANNING + SCHEMA
+    tools = SEARCH_TOOLS if local_only else TOOLS
+    if submission_declined(state["query"]):
+        tools = [tool for tool in tools if tool["function"]["name"] != TICKET]
+    if decision.get("intent") in {"academic_query", "approval_workflow"}:
+        if not state.get("academic_evidence"):
+            prompt += "\n尚无个人核验结果。制度依据齐备后优先查授权对象的必要字段，不能以制度检索替代学业查询。"
+        elif decision["intent"] == "approval_workflow":
+            prompt += "\n按用户限定的范围检查证据。指定项目满足且明确要求提交时，立即提交人工预审。"
     response = await model.chat(
         [{"role": "system", "content": prompt}, *context(state)],
-        tools=SEARCH_TOOLS if local_only else TOOLS,
+        tools=tools,
     )
     span.use(response.usage)
     if not response.choices:
@@ -244,7 +267,7 @@ async def choose_tool(
     try:
         function = calls[0].function
         arguments = json.loads(function.arguments)
-        if function.name not in TOOL_INPUTS or not isinstance(arguments, dict):
+        if not any(t["function"]["name"] == function.name for t in tools) or not isinstance(arguments, dict):
             raise ValueError
     except (AttributeError, TypeError, ValueError):
         raise BusinessError(
@@ -255,12 +278,6 @@ async def choose_tool(
     args = {k: v for k, v in arguments.items() if k not in _SCOPE}
     if function.name == SEARCH:
         return _search_call(state, args)
-    if local_only:
-        raise BusinessError(
-            502,
-            "INVALID_MODEL_ACTION",
-            "未提供通知网址时只能核对知识库制度",
-        )
     return {"name": function.name, "args": args}
 
 
