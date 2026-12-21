@@ -8,7 +8,7 @@ from typing import Literal
 import jieba
 from pydantic import BaseModel
 from rank_bm25 import BM25Okapi
-from sqlalchemy import ColumnElement, and_, func, select
+from sqlalchemy import ColumnElement, and_, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core.errors import BusinessError
@@ -16,6 +16,14 @@ from backend.app.core.llm_client import ModelClient
 from backend.app.core.mcp_contract import SearchFilters
 from backend.app.db.models import KbChunk, KbDocument, UserRole
 from backend.app.rag.chunker import retrieval_prefix
+from backend.app.rag.evidence import (
+    RerankPassage,
+    clause_query,
+    continues_heading,
+    focus_rows,
+    is_heading,
+    prefer_matching_row,
+)
 from backend.app.rag.metadata import DocMetadata, candidate_ids, infer_metadata
 from backend.app.rag.parser import BlockType
 from backend.app.rag.vector_index import RECALL_LIMIT, VectorIndex, Visibility
@@ -266,6 +274,57 @@ class HybridRetriever:
                 for doc_id, title, section, excerpt in rows
             }
 
+    async def _rerank_candidates(
+        self,
+        query: str,
+        user_role: UserRole,
+        selected: list[int],
+        candidates: dict[int, tuple[KbChunk, KbDocument]],
+    ) -> dict[int, RerankPassage]:
+        """命中独立标题时让对应正文参与精排，保留真实正文 ID 和原有候选预算。"""
+        headings = {
+            (chunk.doc_id, chunk.chunk_index + 1): chunk
+            for key in selected
+            if is_heading(chunk := candidates[key][0])
+        }
+        children = {}
+        if headings:
+            # 切块 ID 不保证连续。只在已选文档内按索引取下一块，并在读取时重新校验权限。
+            statement = (
+                select(KbChunk)
+                .join(KbDocument)
+                .where(
+                    _ready_documents(user_role),
+                    tuple_(KbChunk.doc_id, KbChunk.chunk_index).in_(list(headings)),
+                )
+            )
+            async with self._sessions() as session:
+                for body in await session.scalars(statement):
+                    heading = headings[(body.doc_id, body.chunk_index)]
+                    if continues_heading(query, heading, body):
+                        children[heading.id] = body
+
+        context = {child.id: candidates[key][0].content for key, child in children.items()}
+        passages: dict[int, RerankPassage] = {}
+        for key in selected:
+            chunk, doc = candidates[key]
+            # 原块也可能包含独立事实。补充正文不能把对应的引导块替换掉。
+            for body in (chunk, children.get(key)):
+                if body is None or body.id in passages or len(passages) >= _RRF_LIMIT:
+                    continue
+                content = body.content
+                matched = False
+                if body.block_type == "table":
+                    content, matched = focus_rows(query, content)
+                if body.id in context:
+                    content = f"{context[body.id]}\n{content}"
+                passages[body.id] = RerankPassage(
+                    doc_id=doc.id,
+                    text=retrieval_text(doc.title, body.section_title, content),
+                    matched_row=matched,
+                )
+        return passages
+
     async def search(
         self,
         query: str,
@@ -376,13 +435,23 @@ class HybridRetriever:
                 scores = dict(fused)
                 ordered = [(key, scores[key]) for key in selected[:top_k]]
             else:
-                passages = [
-                    retrieval_text(doc.title, chunk.section_title, chunk.content)
-                    for chunk, doc in (candidates[chunk_id] for chunk_id in selected)
-                ]
-                # 只向精排服务发送 MySQL 重新授权过的 Top-15 正文。
-                hits = await self._model.rerank(query, passages, min(top_k, len(passages)))
+                # 只有授权候选已经指向同一份文件时才可剥离公文定位信息。
+                single_doc = len({candidates[key][0].doc_id for key in selected}) == 1
+                subject = clause_query(query, candidates[selected[0]][1].title) if single_doc else query
+                passages = await self._rerank_candidates(
+                    query,
+                    user_role,
+                    selected,
+                    candidates,
+                )
+                selected = list(passages)
+                hits = await self._model.rerank(
+                    subject,
+                    [item.text for item in passages.values()],
+                    min(top_k, len(passages)),
+                )
                 ordered = [(selected[hit.index], hit.relevance_score) for hit in hits[:top_k]]
+                ordered = prefer_matching_row(ordered, passages)
 
         # 网络精排期间文档可能失效，再次检查以免返回已删除或已重建的旧引用。
         live = await self._load_chunks([chunk_id for chunk_id, _ in ordered], user_role)

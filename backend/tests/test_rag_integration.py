@@ -261,6 +261,41 @@ def test_kb_real_write_preview_retrieve_reindex_and_delete(kb_compose: KbWorkspa
     assert not list(kb.upload_root.iterdir())
 
 
+def test_heading_expands_to_authorized_table_and_keeps_original_citation(kb_compose: KbWorkspace) -> None:
+    kb = kb_compose
+    text = (
+        "# 实践活动\n交流项目安排\n\n"
+        "| 活动名称 | 地点 |\n| --- | --- |\n"
+        "| 手工制作 | 小剧场 |\n| 星空摄影实践 | 天文台 |"
+    )
+    doc_id = kb.upload("实践活动安排.md", text.encode())
+    private = kb.upload("内部安排.md", text.replace("天文台", "内部机房").encode(), "admin_only")
+    kb.wait_status(doc_id)
+    kb.wait_status(private)
+    page = f"{_KB}/documents/{doc_id}/chunks"
+    chunks = kb.client.get(page, headers=kb.student).json()
+    heading, table = (chunk["chunk_id"] for chunk in chunks)
+    query = "交流项目安排 星空摄影实践"
+    retriever = kb.client.app.state.rag.retriever
+
+    async def verify() -> None:
+        # 仅标题入围，正文须由检索器按相邻索引重新授权后发现。
+        candidates = await retriever._load_chunks([heading], "student")
+        passages = await retriever._rerank_candidates(query, "student", [heading], candidates)
+        assert list(passages) == [heading, table]
+        view = passages[table]
+        assert view.matched_row and view.doc_id == doc_id
+        assert view.text.index("天文台") < view.text.index("小剧场")
+        assert "内部机房" not in view.text
+        hits = await retriever.search(query, "student")
+        original = next(hit for hit in hits if hit.chunk_id == table)
+        assert original.content == chunks[1]["content"]
+        assert original.content.index("天文台") > original.content.index("小剧场")
+
+    assert kb.client.portal is not None
+    kb.client.portal.call(verify)
+
+
 def test_private_document_is_prefiltered_in_both_routes_and_hidden_by_api(
     kb_compose: KbWorkspace,
     monkeypatch: pytest.MonkeyPatch,

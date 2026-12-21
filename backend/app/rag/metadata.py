@@ -19,7 +19,7 @@ _CATEGORIES: tuple[tuple[DocCategory, str], ...] = (
     ("scholarship", r"奖学金|评优评奖|学生奖励"),
     ("financial_aid", r"助学|资助|经济困难|勤工|学费减免"),
     ("competition", r"竞赛|创新创业|创新学分|学科比赛"),
-    ("comprehensive_eval", r"综测|综合测评|综合素质评价|综合素质考评"),
+    ("comprehensive_eval", r"综测|(?:综合(?:素质)?|素质综合)(?:测评|评价|考评)"),
     ("degree", r"学位"),
     ("academic_status", r"学籍|学历|休学|复学|退学|结业|毕业资格"),
     ("course_exam", r"课程考核|考试|补考|缓考|成绩|绩点|重修|免修|学分认定"),
@@ -40,7 +40,8 @@ class DocMetadata(BaseModel):
     award_scope: AwardScope
 
 
-def _category(text: str) -> DocCategory:
+def infer_category(text: str) -> DocCategory:
+    """文档题名和检索子问题共用类别词表，不能识别时不收窄检索。"""
     for category, pattern in _CATEGORIES:
         if re.search(pattern, text):
             return category
@@ -91,11 +92,11 @@ def _infer(
 
     title = compact(title)
     header = compact(section + excerpt)
-    category = _category(title)
+    category = infer_category(title)
     kind = _kind(title)
     # 整册的第一个章节无法代表全书。无明确主题的单篇材料才借首节补全。
     if category == "general" and kind != "compendium":
-        category = _category(header)
+        category = infer_category(header)
         if kind == "standalone" and not re.search(r"办法|规定|细则|条例|节选", title):
             kind = _kind(compact(section) or header[:48])
 
