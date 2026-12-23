@@ -14,6 +14,13 @@ from langgraph.types import interrupt
 
 from backend.app.agent import compressor
 from backend.app.agent.citations import CitationStream
+from backend.app.agent.coverage import (
+    clauses_complete,
+    evidence_gap,
+    relevant,
+    scope,
+    verified_excerpt,
+)
 from backend.app.agent.mcp_client import MCPClient
 from backend.app.agent.planning import (
     choose_tool,
@@ -386,6 +393,23 @@ class Workflow:
                 # 命中段中的交叉援引也可能只涉及旁支条款，由 Planner 对照问题选择是否补查。
                 reason = f"候选援引：{gap}。仅当仍需该制度的具体依据时定向补查。"
                 extra["followups"] = [gap]
+            if (
+                call["name"] == SEARCH and not gap
+                and (state.get("intent_decision") or {}).get("intent") == "policy_multihop"
+                and clauses_complete(state)
+            ):
+                route, reason = "synthesizer", "已取得指定文件的目标条款"
+            request = scope(state)
+            if call["name"] == SEARCH and request.external and request.compare and not request.urls:
+                # 校内检索不能代替外部网页。多项制度仍可补查，单项取得候选后逐字核验。
+                candidates = state["retrieved_chunks"]
+                if (
+                    len(request.years) <= 1
+                    and not state.get("academic_evidence")
+                    and evidence_gap(state)
+                    and (not candidates or any(relevant(state["query"], row) for row in candidates))
+                ):
+                    route, reason = "synthesizer", "缺少用户提供的网址，仅核对制度原文"
         span.outputs = {"reason": reason}
         _emit(
             "reflect",
@@ -462,11 +486,22 @@ class Workflow:
                     f"预审工单 {state['ticket']['ticket_no']} 已驳回。管理员意见：{decision['comment']}。"
                 )
                 instructions += "根据已驳回的决定与管理员意见修订原结论，说明需要补充的材料。"
+            gap = evidence_gap(state) if not decision else ""
+            instructions += (
+                "比较时逐项确认两方直接条款，缺任一方则明确无法比较，未检出不代表废止。"
+                "同数值不同含义时只引所问指标，保留必要前提和适用例外。"
+            )
+            if gap:
+                instructions += (
+                    "当前缺证，仅逐字摘录已取得的直接条款，每段严格输出「完整原文」[chunk_数字]，"
+                    "使用直角引号，不改写，不省略，不作比较，无直接依据则输出空。"
+                )
             messages = [
                 {"role": "system", "content": instructions},
                 *context(state, synthesizing=True),
             ]
-            stream = CitationStream(state["retrieved_chunks"], emit)
+            draft = []
+            stream = CitationStream(state["retrieved_chunks"], draft.append if gap else emit)
             try:
                 span.use(await self.model.stream_chat(messages, stream.feed))
             except BusinessError as exc:
@@ -476,6 +511,11 @@ class Workflow:
                 span.status, span.error = "error", exc.detail
                 emit("修订结论暂未生成，请按上述人工意见补充材料。")
             stream.finish()
+            if gap:
+                excerpt = verified_excerpt(state, "".join(draft))
+                emit(f"{gap}，目前无法完成对照或判断是否变化。")
+                if excerpt:
+                    emit("\n" + excerpt)
         answer = "".join(parts)
         span.outputs = {
             "answer_chars": len(answer),

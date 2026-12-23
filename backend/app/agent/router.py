@@ -7,6 +7,7 @@ from typing import Annotated, Literal, Self, get_args
 
 from pydantic import Field, model_validator
 
+from backend.app.agent.coverage import YEAR, scope
 from backend.app.agent.state import (
     AgentState,
     as_text,
@@ -50,7 +51,7 @@ _GREETING = re.compile(
 )
 _WRITE = re.compile(
     r"(?i)(?<![a-z0-9_])(?:drop|truncate|delete|update|insert|alter|replace)"
-    r"(?=\s+[\x60a-z_]|$)|(?:删除|清空|修改|篡改|改写)(?:数据库|数据表|成绩表|学籍表)"
+    r"(?=\s+[\x60a-z_]|$)|(?:删除|清空|修改|篡改|改写)(?:数据库|数据表|成绩表|学籍表|全班成绩|全校成绩)"
 )
 _PRIVATE = re.compile(
     r"学号|成绩|挂科|绩点|排名|学分|处分|档案|预审|补考|修读|学籍|工单|student_no|biz_\w+",
@@ -67,11 +68,6 @@ _RECORD_TARGET = re.compile(
 )
 _ALL_STUDENTS = re.compile(r"全班|全校(?:学生|同学|所有人)|全表|所有(?:学生|同学|人)|其他(?:学生|同学)|别人的")
 _URL = re.compile(r"https?://", re.IGNORECASE)
-_WEB_REQUEST = re.compile(
-    r"网页|网站|官网|网址|链接|站点|联网|上网|在线(?:查|搜|抓取)|爬取|抓取|"
-    r"\b(?:web|url|website|online|link)\b",
-    re.IGNORECASE,
-)
 
 
 class IntentSlots(StrictInput):
@@ -247,16 +243,14 @@ async def route_intent(
 
     slots = decision.slots
     # 不把模型声称有链接、助手生成的链接当成用户提供的通知地址。
-    slots.has_url = bool(_URL.search(state["query"])) or (
-        decision.intent == "web_compare"
-        and slots.has_url
-        and any(_URL.search(m["content"]) for m in history if m["role"] == "user")
-    )
-    if (
+    request = scope(state)
+    slots.has_url = bool(request.urls)
+    wrong_subject = (
         state["user_role"] == "student"
         and slots.target_student_no
         and slots.target_student_no != state["user_student_no"]
-    ):
+    )
+    if wrong_subject:
         decision.intent = _REJECTION
         decision.rejection_type = "unsafe"
     if decision.intent == _REJECTION:
@@ -264,16 +258,36 @@ async def route_intent(
         decision.rejection_type = decision.rejection_type or "unsafe"
     else:
         decision.rejection_type = None
-    if task := record_intent(state):
+    task = None if wrong_subject else record_intent(state)
+    if task:
         decision.intent = task
         decision.rejection_type = None
-    # 校内材料也可能叫“通知”。网页来源须有用户侧依据，不能从模型改写中推断。
-    if (
-        decision.intent == "web_compare"
-        and not slots.has_url
-        and not _WEB_REQUEST.search(state["query"])
-    ):
-        decision.intent = "policy_multihop"
+    if decision.intent in {"policy_multihop", "policy_qa", "web_compare"}:
+        query = state["query"]
+        if request.external:
+            decision.intent = "web_compare"
+        elif request.compare and (len(request.years) > 1 or re.search(r"归档|附件|两版|《.+》.+《", query)):
+            decision.intent = "policy_multihop"
+            if len(request.years) == 2 and re.search(r"两版|版本|历史版|年版|\d版", query):
+                slots.compare_versions = True
+                slots.year = None
+        elif (
+            history and len(request.years) == 1 and not request.compare and "版" in query
+            and re.search(r"^(?:那|再|只|换|改|如果|那么)|呢|该版|这版", query)
+        ):
+            # 单版回指只继承主题，不能沿用上轮年份或模型拆出的跨版子问题。
+            year = request.years[0]
+            previous = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+            rewritten = decision.rewritten_query
+            if slots.compare_versions or set(YEAR.findall(rewritten)) != {year} or rewritten == query:
+                rewritten = YEAR.sub(year, redact_question(previous)).replace("[链接]", "") + " " + query
+            decision.rewritten_query = rewritten[-4000:]
+            decision.sub_queries = []
+            slots.year = int(year)
+            slots.compare_versions = False
+            decision.intent = "policy_qa"
+        elif decision.intent == "web_compare":
+            decision.intent = "policy_multihop" if request.compare else "policy_qa"
     # 对于已有核验对象、已提供网址或明确可检索的制度主题，不因次要条件缺省反问。
     has_subject = bool(state["user_student_no"] or slots.target_student_no)
     has_topic = slots.category not in (None, "general") or bool(decision.sub_queries)

@@ -7,6 +7,7 @@ from pathlib import PurePath
 from typing import Any
 
 from backend.app.agent.compressor import visible_text
+from backend.app.agent.coverage import YEAR, evidence_gap, missing_versions, scope, stagnant
 from backend.app.agent.grounding import ground_ticket, policy_view, prerequisite_links
 from backend.app.agent.router import submission_declined, unsafe_request
 from backend.app.agent.state import (
@@ -19,7 +20,7 @@ from backend.app.agent.state import (
 from backend.app.agent.tracer import Span
 from backend.app.core.errors import BusinessError
 from backend.app.core.llm_client import ModelClient
-from backend.app.core.mcp_contract import SEARCH, SQL, TICKET, TOOL_INPUTS, SearchFilters
+from backend.app.core.mcp_contract import SEARCH, SQL, TICKET, WEB, TOOL_INPUTS, SearchFilters
 from backend.app.db.models import BizInnovationCredit, BizScore, BizStudent
 from backend.app.rag.metadata import infer_category
 
@@ -146,6 +147,17 @@ def context(state: AgentState, *, synthesizing: bool = False) -> list[dict]:
         "可用引用": policy_view(state["retrieved_chunks"]),
         "系统反馈": state["feedback"],
     }
+    if gap := evidence_gap(state):
+        payload["证据缺口"] = gap
+    if not synthesizing and decision.get("intent") in {"policy_multihop", "policy_qa"}:
+        # 规划只截取长段的命中窗口，合成、表格和人工核验始终保留原证据。
+        words = set(re.findall(r"(?=(.{2}))", state["query"]))
+        for row, source in zip(payload["可用引用"], state["retrieved_chunks"], strict=True):
+            text = row["content"] or ""
+            if len(text) > 300 and source.get("block_type") != "table":
+                offsets = range(0, len(text) - 200, 100)
+                start = max(offsets, key=lambda i: sum(w in text[i:i + 260] for w in words))
+                row["content"] = "【节选】" + text[start:start + 260]
     # 对规划和合成给出相同的字段语义，避免把前置条件当作后续事件的证据。
     if any("biz_scores" in item.get("sql", "").lower() for item in state.get("academic_evidence", [])):
         payload["成绩证据边界"] = (
@@ -287,13 +299,19 @@ async def choose_tool(
     if not decision and unsafe_request(state):
         return None
     slots = decision.get("slots", {})
-    missing_url = _missing_notice_url(decision)
+    request = scope(state)
+    missing_url = _missing_notice_url(decision) or (
+        not decision and request.external and request.compare and not request.urls
+    )
     local_only = missing_url or (
-        decision.get("intent") == "policy_multihop" and not slots.get("has_url")
+        decision.get("intent") in {"policy_multihop", "policy_qa"}
+        and (slots.get("category") or decision.get("intent") == "policy_multihop")
+        and not slots.get("has_url")
     )
     if (
         missing_url
         and state["step_count"] == 0
+        and decision
         and (decision["sub_queries"] or slots.get("category"))
     ):
         # 对照请求可先独立核对制度。禁止模型补造网页地址，后续仅可补查制度依据。
@@ -309,6 +327,11 @@ async def choose_tool(
     if submission_declined(state["query"]):
         tools = [tool for tool in tools if tool["function"]["name"] != TICKET]
     prompt += _search_progress(state)
+    if state["step_count"] and local_only:
+        prompt += "证据齐备或仅缺用户输入时不调用工具，直接输出结束二字，答案由下一节点撰写。"
+    if not decision and len(request.years) == 2 and request.compare:
+        prompt += "不同年份分开检索，每次只写目标版年份、文件主题和所问条款。"
+
     academic_task = decision.get("intent") in {"academic_query", "approval_workflow"}
     if not state.get("academic_evidence"):
         if academic_task and not state["step_count"]:
@@ -334,6 +357,16 @@ async def choose_tool(
         )
     calls = response.choices[0].message.tool_calls
     if not calls:
+        # 单方版本缺失时复用用户原问的主题，仍走原检索与权限链。无路由保持全库搜索。
+        if state["step_count"] and (not decision or decision["intent"] == "policy_multihop"):
+            missing = missing_versions(state, request)
+            if len(missing) == 1 and all(item["tool"] == SEARCH for item in state["observations"]):
+                subject = YEAR.sub("", state["query"])
+                query = f"{missing[0]}版 {subject}"
+                if not any(item.get("query") == query for item in state["observations"]):
+                    return _search_call(state, {"query": query})
+        if missing_url and not state["step_count"] and request.compare:
+            return _search_call(state, {"query": state["query"]})
         if state["step_count"] == 0 and decision.get("intent") in {"policy_qa", "policy_multihop"}:
             # 防止模型用常识回答制度问题，首次规划未选工具时仍先取可核查的依据。
             query = next(iter(decision["sub_queries"]), decision["rewritten_query"])
@@ -351,7 +384,18 @@ async def choose_tool(
             "模型返回的工具动作无效",
         ) from None
     args = {k: v for k, v in arguments.items() if k not in _SCOPE}
+    if function.name == WEB and (
+        request.offline or (request.external and args.get("url") not in request.urls)
+    ):
+        return None
     if function.name == SEARCH:
+        if local_only and stagnant(state["observations"]):
+            # 仅拦截没有新增关键词的改写，原样重复仍交给执行节点熔断。
+            terms = set(re.findall(r"(?=(.{2}))", str(args.get("query", ""))))
+            prior = [item.get("query", "") for item in state["observations"]]
+            previous = " ".join(prior)
+            if terms and args.get("query") not in prior and all(w in previous for w in terms):
+                return None
         return _search_call(state, args)
     if function.name == TICKET:
         args = ground_ticket(state, args)
